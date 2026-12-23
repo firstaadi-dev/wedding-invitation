@@ -1,7 +1,8 @@
 import {countdownParts, countdownTarget} from './countdown.js';
-import {eventSchedule, eventDateLabels, eventTimeZone, mapTitle} from './event.js';
+import {eventSchedule, eventDateLabels, eventTimeZone, defaultVenueName, mapTitle} from './event.js';
 import {playAudio} from './audio.js';
 import {configureFadeIn} from './invitation.js';
+import {calendarEvent, googleCalendarUrl, icsFile, directionLinks} from './calendar.js';
 const music = document.querySelector('.music-status');
 if (location.hash) location.replace(`${location.pathname}?access=1${location.hash}`);
 const scope = new URLSearchParams();
@@ -58,6 +59,7 @@ async function load() {
     responseForm.elements.guestCount.value = guestResponse.guestCount || 1;
   }
   attendanceChanged();
+  if (canRespond && guestResponse) showSummary(guestResponse);
   document.querySelector('#response-fields').disabled = !canRespond;
   responseStatus.textContent = canRespond ? (guestResponse ? 'Konfirmasi kehadiran sudah tersimpan dan masih dapat diperbarui melalui formulir ini.' : '') : 'Ini adalah pratinjau undangan. Untuk mengisi konfirmasi, buka tautan tamu.';
   loadWishes();
@@ -68,9 +70,29 @@ async function load() {
   times[0].textContent = settings.ceremonyTime || 'Waktu akan diinformasikan';
   times[1].textContent = settings.receptionTime || 'Waktu akan diinformasikan';
   startCountdown(settings.countdownTime || '00:00', schedule.countdownDate, eventTimeZone(settings).offset);
+  const couple = `${partners[0]} & ${partners[1]}`;
+  document.querySelectorAll('.event-paper').forEach((paper,i) => {
+    const first = i === 0;
+    const venue = first ? schedule.ceremonyVenue : schedule.receptionVenue;
+    const event = calendarEvent({
+      title:`${settings[first ? 'ceremonyTitle' : 'receptionTitle'] || (first ? 'Prosesi Pernikahan' : 'Resepsi')} · ${couple}`,
+      date:first ? schedule.ceremonyDate : schedule.receptionDate,
+      time:settings[first ? 'ceremonyTime' : 'receptionTime'] || '',
+      venue:venue === defaultVenueName ? '' : venue,
+      details:`Undangan pernikahan ${couple}`,
+      offset:eventTimeZone(settings).offset,
+    });
+    if (event) paper.append(calendarActions(event, first ? 'acara-1' : 'acara-2'));
+  });
+  const directions = directionLinks(settings.venueName);
+  if (directions) {
+    const actions = document.createElement('div');actions.className = 'event-actions';
+    actions.append(actionLink('Petunjuk arah: Google Maps',directions.google),actionLink('Petunjuk arah: Waze',directions.waze));
+    document.querySelector('.location-paper').append(actions);
+  }
   const gifts = document.querySelector('.gift-details');
   const accounts = settings.giftAccounts || [];
-  gifts.hidden = settings.giftEnabled === 'false' || !accounts.length;
+  gifts.hidden = settings.giftEnabled === 'false' || (!accounts.length && !media.qris);
   const giftContainer = document.querySelector('#gift-accounts');
   if (settings.giftDisplay === 'open') {
     giftContainer.hidden = gifts.hidden;
@@ -95,6 +117,13 @@ async function load() {
     button.addEventListener('click',async () => {try {await navigator.clipboard.writeText(input.value.replace(/\s/g,''));status.textContent = 'Nomor rekening disalin.';} catch {input.focus();input.select();status.textContent = 'Salin nomor rekening yang sudah dipilih.';}});
     row.append(input,button);card.append(bank,row,owner,status);return card;
   }));
+  if (media.qris) {
+    const card = document.createElement('div');card.className = 'gift-bank gift-qris';
+    const title = document.createElement('h3');title.textContent = 'QRIS';
+    const image = photo(media.qris,'Kode QRIS untuk mengirim tanda kasih');image.loading = 'lazy';
+    const hint = document.createElement('p');hint.textContent = 'Pindai dengan aplikasi bank atau dompet digital.';
+    card.append(title,image,hint);giftContainer.append(card);
+  }
   const frames = document.querySelectorAll('.couple-grid .photo-placeholder');
   ['groom','bride'].forEach((slot,index) => {
     if (!media[slot]) return;
@@ -112,6 +141,18 @@ async function load() {
 }
 // Gallery thumbnails ask the server for a small copy; other sources stay as they are.
 const thumbnail = src => src.startsWith('/media/') ? `${src}?size=thumb` : src;
+function actionLink(text,href,newTab = true) {
+  const link = document.createElement('a');link.className = 'event-action';link.href = href;link.textContent = text;
+  if (newTab) {link.target = '_blank';link.rel = 'noopener noreferrer';}
+  return link;
+}
+function calendarActions(event,id) {
+  const actions = document.createElement('div');actions.className = 'event-actions';
+  const ics = actionLink('Kalender lain (.ics)',`data:text/calendar;charset=utf-8,${encodeURIComponent(icsFile(event,id))}`,false);
+  ics.setAttribute('download',`${id}.ics`);
+  actions.append(actionLink('Simpan ke Google Calendar',googleCalendarUrl(event)),ics);
+  return actions;
+}
 function photo(src,alt) {
   const image = document.createElement('img');
   image.src = src;image.alt = alt;image.loading = 'lazy';image.decoding = 'async';
@@ -197,6 +238,16 @@ const responseStatus = document.querySelector('#response-status');
 const moreWishes = document.querySelector('#more-wishes');
 let wishesPage = 0;
 let wishesRequest = 0;
+// After a saved answer, the guest sees it first and can open the form again to change it.
+const summary = document.querySelector('#response-summary');
+const attendanceText = {attending:'Hadir', not_attending:'Tidak hadir', unsure:'Belum pasti'};
+function showSummary(answer) {
+  document.querySelector('#response-summary-text').textContent = answer.attendance === 'attending' ? `${attendanceText.attending} · ${answer.guestCount} orang` : attendanceText[answer.attendance] || '';
+  summary.hidden = false;responseForm.hidden = true;
+}
+document.querySelector('#response-edit').addEventListener('click',() => {
+  summary.hidden = true;responseForm.hidden = false;responseForm.elements.attendance.focus();
+});
 function attendanceChanged() {
   const attending = responseForm.elements.attendance.value === 'attending';
   document.querySelector('#guest-count-field').hidden = !attending;
@@ -215,6 +266,7 @@ responseForm.addEventListener('submit',async event => {
     if (!response.ok) throw new Error(result.error || 'Konfirmasi belum tersimpan. Silakan coba lagi.');
     responseForm.elements.message.value = result.message;
     responseStatus.textContent = 'Terima kasih. Konfirmasi kehadiran sudah kami terima.';
+    showSummary(result);
     await loadWishes(true);
   } catch (error) {
     responseStatus.classList.add('error');responseStatus.textContent = error.message;

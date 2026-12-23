@@ -21,6 +21,12 @@ if (!hostPhone) {
   try {hostPhone = validPhone(sessionStorage.getItem(hostKey));} catch {}
 }
 
+// In-app browsers (Instagram, Facebook, LINE) keep their own storage, so the next visit from Chrome counts as a new device.
+const tip = document.querySelector('#access-tip');
+if (tip) {
+  if (typeof navigator !== 'undefined' && /FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent || '')) tip.textContent = 'Tips: Anda membuka undangan dari browser di dalam aplikasi. Supaya tidak dihitung sebagai perangkat baru nanti, buka tautan ini lewat Chrome atau Safari dan pakai browser itu seterusnya.';
+  tip.hidden = false;
+}
 const unreachable = 'Koneksi sedang terganggu. Periksa internet Anda, lalu tekan Coba lagi.';
 async function request(path,data) {
   let response;

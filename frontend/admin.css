@@ -709,7 +709,7 @@ fieldset {
 }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 16px;
   padding: 22px 0 20px;
 }
@@ -2215,5 +2215,104 @@ dialog form > label {
     transition:
       background 0.15s,
       border-color 0.15s;
+  }
+}
+
+.metric.unsent {
+  border-bottom-color: #c98fa6;
+}
+.sent-state {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.sent-state.is-sent {
+  color: var(--forest);
+}
+.gift-qris-editor {
+  margin-top: 18px;
+  max-width: 360px;
+}
+/* Guest list as cards on phones: every field and the send and copy buttons stay in view without sideways scrolling. */
+@media (max-width: 600px) {
+  .guest-workspace .table-hint {
+    display: none;
+  }
+  .guest-workspace .table-wrap {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+  }
+  .guest-workspace table,
+  .guest-workspace tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .guest-workspace colgroup,
+  .guest-workspace thead {
+    display: none;
+  }
+  .guest-workspace tbody tr {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 12px;
+    align-items: center;
+    margin-bottom: 12px;
+    padding: 14px;
+    border: 1px solid #e2e8e2;
+    border-radius: 10px;
+    background: white;
+  }
+  .guest-workspace tbody tr > * {
+    display: block;
+    position: static;
+    padding: 0;
+    border: 0;
+    background: none;
+    min-width: 0;
+  }
+  .guest-workspace tbody tr > :first-child {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .guest-workspace tbody tr > th {
+    grid-row: 1;
+    grid-column: 2;
+    font-size: 16px;
+  }
+  .guest-workspace tbody td[data-label] {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14px;
+  }
+  .guest-workspace tbody td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
+  .guest-workspace tbody tr > :last-child {
+    grid-column: 1 / -1;
+    margin-top: 6px;
+  }
+  .guest-workspace .row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .guest-workspace .row-actions :is(.copy-link, .send-link) {
+    flex: 1 1 140px;
+    justify-content: center;
+    min-height: 44px;
+  }
+  .guest-workspace .row-actions :is(.copy-link, .send-link) span {
+    display: inline;
+  }
+  .guest-workspace .sent-state {
+    display: inline;
+    margin: 0 0 0 8px;
   }
 }

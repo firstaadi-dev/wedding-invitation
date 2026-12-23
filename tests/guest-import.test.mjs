@@ -62,3 +62,20 @@ test('downloadable template has matching headers and no sample guests to import 
   const {readFile} = await import('node:fs/promises');
   assert.deepEqual(await readFile('frontend/dist/assets/template-tamu.xlsx'), await readFile('frontend/static/assets/template-tamu.xlsx'));
 });
+
+test('duplicates are found by WhatsApp number, then by name, against the list and the file', async () => {
+  const {findDuplicates} = await import('../frontend/guest-import.js');
+  const existing = [{name:'Keluarga Sari', phone:'628123456789'}, {name:'Budi', phone:''}];
+  const rows = [
+    {name:'Bu Sari', phone:'0812-3456-789'},
+    {name:'  budi ', phone:''},
+    {name:'Rina', phone:'+62 811 222 333'},
+    {name:'Rina A', phone:'0811222333'},
+    {name:'Dimas', phone:''},
+  ];
+  assert.deepEqual(findDuplicates(rows, existing).map(d => [d.index, d.reason]), [
+    [0, 'nomor sama dengan Keluarga Sari di daftar tamu'],
+    [1, 'nama sudah ada di daftar tamu'],
+    [3, 'nomor sama dengan Rina di baris sebelumnya'],
+  ]);
+});

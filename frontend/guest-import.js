@@ -40,3 +40,25 @@ export async function saveImportedGuests(guests, createBatch, progress, size = 2
   }
   return {saved, error: null};
 }
+
+const phoneKey = phone => String(phone || '').replace(/[\s()-]/g, '').replace(/^\+/, '').replace(/^0/, '62');
+const nameKey = name => String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('id');
+
+// Rows that repeat a guest already in the list or an earlier row of the same file,
+// by WhatsApp number first and then by name.
+export function findDuplicates(rows, existing = []) {
+  const phones = new Map(), names = new Map();
+  for (const guest of existing) {
+    if (phoneKey(guest.phone)) phones.set(phoneKey(guest.phone), `nomor sama dengan ${guest.name} di daftar tamu`);
+    names.set(nameKey(guest.name), 'nama sudah ada di daftar tamu');
+  }
+  const duplicates = [];
+  rows.forEach((guest, index) => {
+    const phone = phoneKey(guest.phone), name = nameKey(guest.name);
+    const reason = (phone && phones.get(phone)) || names.get(name);
+    if (reason) duplicates.push({index, guest, reason});
+    if (phone && !phones.has(phone)) phones.set(phone, `nomor sama dengan ${guest.name} di baris sebelumnya`);
+    if (!names.has(name)) names.set(name, 'nama sama dengan baris sebelumnya');
+  });
+  return duplicates;
+}

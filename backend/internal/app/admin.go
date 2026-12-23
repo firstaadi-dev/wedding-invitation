@@ -14,7 +14,7 @@ import (
 
 const responseSelect = `SELECT attendance,guest_count AS "guestCount",message,updated_at AS "updatedAt" FROM wedding.responses WHERE guest_id=$1`
 const deviceLimitSQL = `CASE WHEN g.unlimited OR s.value->>'deviceLimitEnabled'='false' THEN NULL ELSE COALESCE((s.value->>'deviceLimit')::integer,3) END`
-const guestSelect = `SELECT g.id,g.name,g.display_name AS "displayName",g.phone,g.invitation_link AS link,g.active,g.unlimited,` + deviceLimitSQL + ` AS "deviceLimit",(EXTRACT(EPOCH FROM g.created_at)*1000)::float8 AS "createdAt",(SELECT count(*)::integer FROM wedding.devices d WHERE d.guest_id=g.id) AS "deviceCount",CASE WHEN r.guest_id IS NULL THEN NULL ELSE json_build_object('attendance',r.attendance,'guestCount',r.guest_count,'message',r.message,'hidden',r.hidden,'updatedAt',r.updated_at) END AS response FROM wedding.guests g JOIN wedding.settings s ON s.tenant_id=g.tenant_id LEFT JOIN wedding.responses r ON r.guest_id=g.id`
+const guestSelect = `SELECT g.id,g.name,g.display_name AS "displayName",g.phone,g.invitation_link AS link,g.active,g.unlimited,` + deviceLimitSQL + ` AS "deviceLimit",(EXTRACT(EPOCH FROM g.created_at)*1000)::float8 AS "createdAt",(SELECT count(*)::integer FROM wedding.devices d WHERE d.guest_id=g.id) AS "deviceCount",(EXTRACT(EPOCH FROM g.sent_at)*1000)::float8 AS "sentAt",CASE WHEN r.guest_id IS NULL THEN NULL ELSE json_build_object('attendance',r.attendance,'guestCount',r.guest_count,'message',r.message,'hidden',r.hidden,'updatedAt',r.updated_at) END AS response FROM wedding.guests g JOIN wedding.settings s ON s.tenant_id=g.tenant_id LEFT JOIN wedding.responses r ON r.guest_id=g.id`
 
 // Keep this copy equal to frontend/whatsapp.js; the compatibility test checks both.
 const DefaultWhatsappTemplate = `Yth. {nama},
@@ -83,8 +83,8 @@ func revoke(ctx context.Context, q db, id string, clear bool) {
 }
 
 var (
-	guestRoute      = regexp.MustCompile(`^/api/admin/guests/([a-f0-9-]{36})(?:/(link|devices|wish))?$`)
-	mediaRoute      = regexp.MustCompile(`^/api/admin/media/(groom|bride|gallery[1-9]|music|preview)$`)
+	guestRoute      = regexp.MustCompile(`^/api/admin/guests/([a-f0-9-]{36})(?:/(link|devices|wish|sent))?$`)
+	mediaRoute      = regexp.MustCompile(`^/api/admin/media/(groom|bride|gallery[1-9]|music|preview|qris)$`)
 	phoneSeparators = regexp.MustCompile(`[\s()-]`)
 	templateTokens  = regexp.MustCompile(`\{(?:nama|link|tanggal|tempat|jam_acara_[12])\}`)
 )
@@ -453,11 +453,22 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 				}
 				return a.guest(ctx, q, id, tenant, text(s["public_id"]))
 			}
+			if action == "sent" && method == "PATCH" {
+				_, v := body(w, r, 1024, false)
+				only(v, "sent")
+				sent, ok := v["sent"].(bool)
+				if !ok {
+					fail(400, "sent", "Status kirim tidak valid.")
+				}
+				exec(ctx, q, "UPDATE wedding.guests SET sent_at=CASE WHEN $2 THEN now() END WHERE id=$1", id, sent)
+				return a.guest(ctx, q, id, tenant, text(s["public_id"]))
+			}
 			if action == "link" && method == "POST" {
 				token := guestCode()
 				revoke(ctx, q, id, true)
 				link := a.invitationLink(token)
-				exec(ctx, q, "UPDATE wedding.guests SET token_hash=$2,invitation_link=$3 WHERE id=$1", id, hash(token), link)
+				// A new link has not been sent to anyone yet.
+				exec(ctx, q, "UPDATE wedding.guests SET token_hash=$2,invitation_link=$3,sent_at=NULL WHERE id=$1", id, hash(token), link)
 				return map[string]any{"guest": a.guest(ctx, q, id, tenant, text(s["public_id"])), "link": link}
 			}
 			fail(404, "not_found", "Halaman tidak ditemukan.")

@@ -35,7 +35,7 @@ test('a large selection is one request per 200 guests by default', async () => {
 
 test('CMS summary counts invitations separately from people, excluding inactive responses',() => {
   const guests = [
-    {name:'Keluarga Sari',phone:'628123456789',active:1,response:{attendance:'attending',guestCount:3}},
+    {name:'Keluarga Sari',phone:'628123456789',active:1,sentAt:1767225600000,response:{attendance:'attending',guestCount:3}},
     {name:'Budi',phone:'',active:1,response:{attendance:'attending',guestCount:1}},
     {name:'Belum',active:1,response:null},
     {name:'Tidak',active:1,response:{attendance:'not_attending',guestCount:0}},
@@ -43,12 +43,14 @@ test('CMS summary counts invitations separately from people, excluding inactive 
     {name:'Nonaktif hadir',active:0,response:{attendance:'attending',guestCount:10}},
     {name:'Nonaktif belum',active:0,response:null},
   ];
-  assert.deepEqual(guestSummary(guests),{total:7,active:5,inactive:2,attending:2,people:4,pending:1,declined:1,unsure:1});
-  assert.deepEqual(guestSummary([]),{total:0,active:0,inactive:0,attending:0,people:0,pending:0,declined:0,unsure:0});
+  assert.deepEqual(guestSummary(guests),{total:7,active:5,inactive:2,attending:2,people:4,pending:1,declined:1,unsure:1,unsent:4});
+  assert.deepEqual(guestSummary([]),{total:0,active:0,inactive:0,attending:0,people:0,pending:0,declined:0,unsure:0,unsent:0});
   assert.deepEqual(findGuests(guests,'  SARI '),[guests[0]]);
   assert.deepEqual(findGuests(guests,'81234'),[guests[0]]);
   assert.deepEqual(findGuests(guests,'absent'),[]);
   assert.deepEqual(findGuests(guests,'  '),guests);
+  assert.deepEqual(queryGuests(guests,{status:'sent'}).map(g=>g.name),['Keluarga Sari']);
+  assert.equal(queryGuests(guests,{status:'unsent'}).length,6);
 });
 
 test('CMS media validation accepts supported types and boundary sizes before upload',() => {

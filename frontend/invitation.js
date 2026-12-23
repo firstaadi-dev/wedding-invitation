@@ -75,10 +75,13 @@ if (typeof document !== 'undefined') {
     trees: [...section.querySelectorAll('.trees')],
   }));
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // Parallax and 3D transforms run on every scroll frame; low-memory phones and Data Saver skip them.
+  const lite = typeof navigator !== 'undefined' && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || navigator.connection?.saveData === true);
   let frame = null;
 
   function render() {
     frame = null;
+    const still = motion.matches || lite;
     const viewport = window.innerHeight;
     const foregroundSpeed = window.innerWidth <= 600 ? 32 : 65;
     const rect = cover.getBoundingClientRect();
@@ -95,14 +98,14 @@ if (typeof document !== 'undefined') {
     });
     scenes.forEach(({section, content, backdrop, trees}) => {
       const bounds = section.getBoundingClientRect();
-      section.classList.toggle('is-in-view', bounds.bottom > 0 && bounds.top < viewport && !motion.matches);
+      section.classList.toggle('is-in-view', bounds.bottom > 0 && bounds.top < viewport && !still);
       if (bounds.bottom < -200 || bounds.top > viewport + 200) return;
-      const arrival = motion.matches ? 0 : 1 - sectionProgress(bounds.top, viewport);
+      const arrival = still ? 0 : 1 - sectionProgress(bounds.top, viewport);
       const depth = window.innerWidth <= 600 ? 60 : 120;
       content.style.transform = `perspective(1400px) translate3d(0, ${arrival * 48}px, ${-arrival * depth}px) rotateX(${arrival * 7}deg)`;
       content.style.opacity = String(1 - arrival * .45);
-      const distance = motion.matches ? 0 : (viewport / 2 - bounds.top - bounds.height / 2) / viewport;
-      backdrop.style.transform = `translate3d(0, ${Math.max(-70, Math.min(70, distance * 40))}px, 0) scale(${motion.matches ? 1 : 1.04})`;
+      const distance = still ? 0 : (viewport / 2 - bounds.top - bounds.height / 2) / viewport;
+      backdrop.style.transform = `translate3d(0, ${Math.max(-70, Math.min(70, distance * 40))}px, 0) scale(${still ? 1 : 1.04})`;
       trees.forEach((tree, index) => {
         tree.style.transform = `translateY(${Math.max(-110, Math.min(110, distance * -foregroundSpeed))}px) rotate(${distance * (index === 0 ? 1 : -1) * 1.8}deg)`;
       });

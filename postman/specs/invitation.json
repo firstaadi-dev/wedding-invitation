@@ -1512,6 +1512,111 @@
         ]
       }
     },
+    "/api/admin/guests/{id}/sent": {
+      "patch": {
+        "operationId": "setGuestSent",
+        "summary": "Mark a guest's invitation as sent or not sent",
+        "description": "The CMS marks a guest as sent when it opens WhatsApp for them; sent false clears it. Creating a new link clears it too. Scoped to the authenticated tenant.",
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Token returned by admin session/login, matching HttpOnly cookie session."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "sent"
+                ],
+                "properties": {
+                  "sent": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated guest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden / configured device limit / verification rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
+      }
+    },
     "/api/admin/guests/{id}/link": {
       "post": {
         "operationId": "reissueLink",
@@ -2220,7 +2325,8 @@
                 "gallery8",
                 "gallery9",
                 "music",
-                "preview"
+                "preview",
+                "qris"
               ]
             }
           },
@@ -2464,7 +2570,8 @@
                 "gallery8",
                 "gallery9",
                 "music",
-                "preview"
+                "preview",
+                "qris"
               ]
             }
           },
@@ -3574,6 +3681,10 @@
             "type": "integer",
             "minimum": 0,
             "description": "Distinct verified browsers, including those admitted while limits are disabled. Never cleared by limit settings."
+          },
+          "sentAt": {
+            "type": ["number","null"],
+            "description": "Milliseconds since epoch when the CMS last opened WhatsApp for this guest, or null if not sent."
           },
           "createdAt": {
             "type": "integer"

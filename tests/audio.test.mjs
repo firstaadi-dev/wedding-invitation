@@ -1,5 +1,6 @@
 import {eventSchedule, eventDateLabels, eventTimeZone} from '../frontend/event.js';
 import {countdownTarget as targetFor} from '../frontend/countdown.js';
+import {calendarEvent, googleCalendarUrl, icsFile, directionLinks} from '../frontend/calendar.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {playAudio} from '../frontend/audio.js';
@@ -69,7 +70,7 @@ test('music tries autoplay, opening button, music button, and first scroll while
         pause(){this.paused = true;this.listeners.pause();}
       },
       eventSchedule, playAudio, configureFadeIn(){}, defaultEventDate:'2026-11-22', defaultVenueName:'Venue',
-      eventDateLabels, eventTimeZone, countdownTarget:targetFor, countdownParts:target => {countdownTarget = target; return [];}, setInterval(){},
+      eventDateLabels, eventTimeZone, calendarEvent, googleCalendarUrl, icsFile, directionLinks, countdownTarget:targetFor, countdownParts:target => {countdownTarget = target; return [];}, setInterval(){},
     });
     assert.equal(node('#open-invitation').disabled, false);
     assert.equal(plays, 0);

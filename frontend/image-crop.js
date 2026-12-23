@@ -1,5 +1,6 @@
 export function photoFrame(slot, narrow = false) {
   if (slot === "groom" || slot === "bride") return {kind: "portrait", ratio: narrow ? 225 / 280 : 246 / 250};
+  if (slot === "qris") return {kind: "qris", ratio: 1};
   return slot === "preview" ? {kind: "message", ratio: 1200 / 630} : {kind: "gallery", ratio: 4 / 5};
 }
 

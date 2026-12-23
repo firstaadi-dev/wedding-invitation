@@ -114,7 +114,7 @@ test('version-two UUIDv7 migration preserves every reference and rolls back on f
     for(const table of tables.filter(t=>t!=='schema_migrations')){
       const expected=before[table].map(r=>({...r}));
       for(const r of expected){
-        if(table==='guests'){r.unlimited=false;r.display_name='';}
+        if(table==='guests'){r.unlimited=false;r.display_name='';r.sent_at=null;}
         if(table==='media')r.thumb=null;
         if(table==='responses')r.hidden=false;
         if(table==='accounts')r.id=accountMap[r.id];
@@ -858,7 +858,21 @@ test('Neon-backed CMS and guest access end to end',async t => {
       assert.equal(privatePage.includes('Nara'),false);assert.equal(privatePage.includes('og:image'),false);
       await adminRequest('/api/admin/content',{method:'PUT',data:{linkPreviewMode:'full'}});
       assert.ok((await request('/u/'+code)).value.includes('<h1>Nara <em>&</em> Dimas</h1>'));
+      assert.equal(created.value.guest.sentAt,null);
+      assert.equal((await adminRequest(`/api/admin/guests/${id}/sent`,{method:'PATCH',data:{sent:'yes'}})).response.status,400);
+      const sent = await adminRequest(`/api/admin/guests/${id}/sent`,{method:'PATCH',data:{sent:true}});
+      assert.equal(sent.response.status,200);assert.ok(sent.value.sentAt > Date.now()-60000);
+      const relinked = await adminRequest(`/api/admin/guests/${id}/link`,{method:'POST',data:{}});
+      assert.equal(relinked.value.guest.sentAt,null);
+      await adminRequest(`/api/admin/guests/${id}/sent`,{method:'PATCH',data:{sent:true}});
+      assert.equal((await adminRequest(`/api/admin/guests/${id}/sent`,{method:'PATCH',data:{sent:false}})).value.sentAt,null);
       await adminRequest(`/api/admin/guests/${id}`,{method:'DELETE'});
+
+      const qris = await fetch(base+'/api/admin/media/qris',{method:'PUT',headers:{Origin:cmsOrigin,...cookie,'X-CSRF-Token':csrf,'Content-Type':'image/jpeg'},body:photo});
+      assert.equal(qris.status,200);
+      const qrisPath = (await qris.json()).media.qris;assert.match(qrisPath,/^\/media\//);
+      assert.equal((await fetch(base+qrisPath,{headers:cookie})).status,200);
+      assert.equal((await adminRequest('/api/admin/media/qris',{method:'DELETE'})).response.status,200);
 
       const {createHash} = await import('node:crypto');
       const key = 'login-failures:'+createHash('sha256').update(email).digest('hex');
