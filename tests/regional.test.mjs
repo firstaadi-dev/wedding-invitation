@@ -64,7 +64,7 @@ test('without WebGL the theme still applies, as patterns only', () => {
 });
 
 test('every landmark builds into finite geometry of a sensible size', async () => {
-  globalThis.document ??= {createElement: () => ({getContext: () => ({fillRect() {}, drawImage() {}, createLinearGradient: () => ({addColorStop() {}})})})};
+  globalThis.document ??= {createElement: () => ({getContext: () => ({fillRect() {}, drawImage() {}, createLinearGradient: () => ({addColorStop() {}}), createRadialGradient: () => ({addColorStop() {}})})})};
   globalThis.Image ??= class {set src(v) {setTimeout(() => this.onerror?.(), 0);}};
   const {buildLandmark} = await import('../frontend/regional/scene.js');
   const {Box3, Vector3} = await import('../frontend/node_modules/three/build/three.module.js');

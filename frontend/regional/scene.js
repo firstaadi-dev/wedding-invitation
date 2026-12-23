@@ -233,7 +233,7 @@ const builders = {
     });
     addTrim(roof, '#e9e1d4'); group.add(roof);
     // Lake Toba behind, with Samosir's hills.
-    const lake = mesh(new CircleGeometry(60, 48), standard('#0f2230', {metalness: 0.4, roughness: 0.25, flatShading: false}), 0, 0.02, -30);
+    const lake = mesh(new CircleGeometry(36, 48), standard('#0f2230', {metalness: 0.4, roughness: 0.25, flatShading: false}), 0, 0.03, -42);
     lake.rotation.x = -Math.PI / 2; group.add(lake);
     t.textures.push(gorga, gableArt);
     return group;
@@ -357,54 +357,181 @@ function particles(kind, count) {
   return field;
 }
 
+// --- scenery -------------------------------------------------------------------------------------
+// Plants that frame the view in the foreground and fill the middle distance, like the forest
+// layers of the default Joglo Hutan theme.
+const leafy = (color) => standard(color, {flatShading: false, roughness: 0.95});
+const plants = {
+  tree(color) {
+    const g = new Group();
+    g.add(mesh(new CylinderGeometry(0.18, 0.3, 3.2, 7), standard('#2b1d14', {flatShading: false}), 0, 1.6, 0));
+    const blob = new SphereGeometry(1, 10, 8), mat = leafy(color);
+    for (const [x, y, z, r] of [[0, 3.8, 0, 1.6], [1.1, 3.4, 0.3, 1.1], [-1.0, 3.3, -0.2, 1.2], [0.3, 4.7, -0.3, 1.1], [-0.4, 4.3, 0.8, 0.9]]) {
+      const b = mesh(blob, mat, x, y, z); b.scale.setScalar(r); g.add(b);
+    }
+    return g;
+  },
+  palm(color) {
+    const g = new Group();
+    const lean = 0.8;
+    const trunk = new CatmullRomCurve3([new Vector3(0, 0, 0), new Vector3(lean * 0.3, 2.5, 0), new Vector3(lean, 5.2, 0.2), new Vector3(lean * 1.4, 6.6, 0.3)]);
+    g.add(new Mesh(new TubeGeometry(trunk, 16, 0.14, 6), standard('#5a4632', {flatShading: false})));
+    const top = trunk.getPoint(1), mat = leafy(color);
+    mat.side = DoubleSide;
+    for (let i = 0; i < 9; i++) {
+      // A frond: a long strip bent down along its length.
+      const frond = new PlaneGeometry(0.55, 3.2, 1, 8);
+      const pos = frond.attributes.position;
+      for (let v = 0; v < pos.count; v++) {
+        const along = (pos.getY(v) + 1.6) / 3.2;
+        pos.setXYZ(v, pos.getX(v) * (1 - along * 0.7), along * 3.2, -along * along * 1.6);
+      }
+      frond.computeVertexNormals();
+      const leaf = new Mesh(frond, mat);
+      leaf.position.copy(top); leaf.rotation.set(-0.9, (i / 9) * TAU, 0, 'YXZ');
+      g.add(leaf);
+    }
+    return g;
+  },
+  pine(color) {
+    const g = new Group();
+    g.add(mesh(new CylinderGeometry(0.12, 0.2, 2, 6), standard('#2b1d14'), 0, 1, 0));
+    const mat = leafy(color);
+    for (const [y, r, h] of [[2.2, 1.6, 2.4], [3.4, 1.25, 2.0], [4.5, 0.85, 1.6]]) g.add(mesh(new ConeGeometry(r, h, 9), mat, 0, y, 0));
+    return g;
+  },
+  bamboo(color) {
+    const g = new Group(), mat = standard(color, {flatShading: false});
+    const leafMat = leafy(new Color(color).multiplyScalar(0.8)); leafMat.side = DoubleSide;
+    for (let i = 0; i < 6; i++) {
+      const h = 6 + (i % 3) * 1.5, x = (i % 3) * 0.35 - 0.35, z = Math.floor(i / 3) * 0.4;
+      const stalk = mesh(new CylinderGeometry(0.06, 0.08, h, 6), mat, x, h / 2, z);
+      stalk.rotation.z = (i % 2 ? 1 : -1) * 0.06; g.add(stalk);
+      for (let k = 0; k < 4; k++) {
+        const leaf = mesh(new PlaneGeometry(0.18, 1.1), leafMat, x + (k % 2 ? 0.4 : -0.4), h * (0.55 + k * 0.1), z);
+        leaf.rotation.set(0.3, k, (k % 2 ? -1 : 1) * 1.0); g.add(leaf);
+      }
+    }
+    return g;
+  },
+  frangipani(color) {
+    const g = plants.tree(color);
+    const flowerMat = new MeshBasicMaterial({color: '#fff6e2'});
+    const dot = new SphereGeometry(0.09, 6, 4);
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4, r = 0.9 + (i % 5) * 0.2;
+      g.add(mesh(dot, flowerMat, Math.cos(a) * r, 3.6 + (i % 7) * 0.22, Math.sin(a) * r));
+    }
+    return g;
+  },
+};
+const sceneries = {
+  joglo: {plants: ['tree', 'palm', 'tree'], ground: '#33402a'},
+  julang: {plants: ['bamboo', 'tree', 'bamboo'], ground: '#2e4a30'},
+  gadang: {plants: ['palm', 'tree', 'palm'], ground: '#3b4a22'},
+  bolon: {plants: ['pine', 'pine', 'tree'], ground: '#28331f'},
+  bentar: {plants: ['frangipani', 'palm', 'frangipani'], ground: '#3f3a24'},
+  pinisi: {plants: ['palm', 'palm', 'palm'], ground: null},
+};
+// A soft round puff drawn on a canvas, for drifting mist.
+function mistTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext('2d');
+  const fill = context.createRadialGradient(64, 64, 0, 64, 64, 64);
+  fill.addColorStop(0, 'rgba(255,255,255,0.55)'); fill.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = fill; context.fillRect(0, 0, 128, 128);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
+}
+export function buildScenery(theme, {lowPower = false} = {}) {
+  const p = theme.palette, spec = sceneries[theme.scene];
+  const group = new Group();
+  const near = new Color(p.deep).lerp(new Color('#1c3a24'), 0.35);
+  const far = new Color(p.mid).lerp(new Color('#3f6a45'), 0.25);
+  // Foreground framing on both sides, then a ring of plants in the middle distance.
+  const spots = [[-10.5, 7.5, 1.5], [11, 6.5, 1.4], [-8, 1, 1.1], [8.5, -1, 1.1], [-13, -6, 1.2], [13, -8, 1.3], [-5, -11, 1], [6, -13, 1]];
+  // At sea only the two foreground palms remain, each on a small sandbank.
+  const used = theme.scene === 'pinisi' ? spots.slice(0, 2) : spots.slice(0, lowPower ? 5 : spots.length);
+  used.forEach(([x, z, scale], i) => {
+    const kind = spec.plants[i % spec.plants.length];
+    const plant = plants[kind](i < 2 ? near : far);
+    plant.position.set(x, 0, z); plant.scale.setScalar(scale); plant.rotation.y = i * 1.7;
+    group.add(plant);
+    if (theme.scene === 'pinisi') {
+      const sand = mesh(new SphereGeometry(1, 14, 8), standard('#c9b48a', {flatShading: false}), x, -0.3, z);
+      sand.scale.set(3.2, 0.9, 2.4); group.add(sand);
+    }
+  });
+  if (spec.ground) {
+    const ground = mesh(new CircleGeometry(60, 48), standard(new Color(spec.ground).lerp(new Color(p.deep), 0.35), {flatShading: false}));
+    ground.rotation.x = -Math.PI / 2; group.add(ground);
+    // Layered hills fading into the fog behind.
+    for (const [x, z, r, h, tone] of [[-28, -40, 16, 12, 0.3], [20, -46, 20, 16, 0.45], [44, -36, 12, 9, 0.2], [-50, -28, 10, 7, 0.15], [0, -58, 26, 20, 0.6]]) {
+      const hill = mesh(new SphereGeometry(1, 16, 10), standard(far.clone().lerp(new Color(p.deep), tone), {flatShading: false}), x, -0.5, z);
+      hill.scale.set(r, h, r * 0.7); group.add(hill);
+    }
+  }
+  const mist = new MeshBasicMaterial({map: mistTexture(), color: new Color(p.light), transparent: true, opacity: 0.22, depthWrite: false, fog: false});
+  const puffs = [];
+  for (let i = 0; i < (lowPower ? 6 : 12); i++) {
+    const puff = mesh(new PlaneGeometry(18, 6), mist, (i - 6) * 5, 0.8 + (i % 3) * 0.6, -6 - (i % 4) * 7);
+    puff.userData.speed = 0.15 + (i % 5) * 0.05; puffs.push(puff); group.add(puff);
+  }
+  group.userData.puffs = puffs;
+  return group;
+}
+
 // --- scene ---------------------------------------------------------------------------------------
 export async function mountScene(canvas, theme, {reducedMotion = false, lowPower = false} = {}) {
   const p = theme.palette;
   const renderer = new WebGLRenderer({canvas, antialias: !lowPower && devicePixelRatio < 2, powerPreference: 'low-power'});
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, lowPower ? 1 : 1.5));
   const scene = new Scene();
-  scene.background = gradientTexture(p.deep, p.mid, p.accent2);
-  scene.fog = new Fog(new Color(p.deep), 22, 70);
+  const haze = new Color(p.mid).lerp(new Color(p.light), 0.12);
+  scene.background = gradientTexture(p.deep, `#${haze.getHexString()}`, p.accent);
+  scene.fog = new Fog(haze, 14, 62);
   const camera = new PerspectiveCamera(42, 1, 0.1, 200);
-  scene.add(new HemisphereLight(new Color(p.light), new Color(p.deep), 1.1));
-  const sun = new DirectionalLight(new Color(p.accent), 1.6);
-  sun.position.set(-8, 14, 10); scene.add(sun);
-  const rim = new DirectionalLight(new Color(p.light), 0.5);
-  rim.position.set(10, 6, -8); scene.add(rim);
+  scene.add(new HemisphereLight(new Color(p.light), new Color(p.deep), 0.9));
+  // A low golden sun behind and to the side, as in the default theme's evening light.
+  const sun = new DirectionalLight(new Color(p.accent), 2.0);
+  sun.position.set(-12, 9, -10); scene.add(sun);
+  const fill = new DirectionalLight(new Color(p.light), 0.7);
+  fill.position.set(8, 10, 14); scene.add(fill);
 
   const {group: landmark, state: t} = buildLandmark(theme, {lowPower});
   scene.add(landmark);
-  if (theme.scene !== 'pinisi') {
-    const ground = mesh(new CircleGeometry(48, 40), standard(p.mid, {flatShading: false}));
-    ground.rotation.x = -Math.PI / 2; scene.add(ground);
-  }
-  // Distant mountains and a moon for depth.
-  const hill = standard(new Color(p.mid).lerp(new Color(p.deep), 0.4));
-  for (const [x, z, r, h] of [[-26, -42, 14, 13], [18, -48, 18, 16], [40, -38, 10, 8], [-48, -30, 9, 6]]) {
-    if (theme.scene === 'pinisi') continue;
-    scene.add(mesh(new ConeGeometry(r, h, 7), hill, x, h / 2 - 0.5, z));
-  }
-  const moon = mesh(new SphereGeometry(3, 24, 16), new MeshBasicMaterial({color: p.light, fog: false}), 14, 22, -60);
-  scene.add(moon);
+  const scenery = buildScenery(theme, {lowPower});
+  scene.add(scenery);
+  const glow = mesh(new SphereGeometry(4, 24, 16), new MeshBasicMaterial({color: p.light, fog: false, transparent: true, opacity: 0.85}), -16, 14, -70);
+  scene.add(glow);
   const field = particles(theme.petals, lowPower ? 45 : 90);
   scene.add(field);
+  const burst = particles(theme.petals === 'bintang' ? 'emas' : theme.petals, 24);
+  burst.userData.bursts = [];
+  scene.add(burst);
   await Promise.all(t.textures.map(texture => texture.ready));
 
-  let progress = 0, pointerX = 0, frame = 0, last = 0, start = performance.now(), disposed = false;
+  // cover: 0..1 while the cover is pinned (the camera walks towards the landmark),
+  // page: 0..1 over the rest of the page (a slow turn around it).
+  let cover = 0, page = 0, lookX = 0, lookY = 0, frame = 0, last = 0, start = performance.now(), disposed = false;
   function resize() {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // Portrait phones need the camera further back to fit the landmark.
-    camera.userData.distance = w / h < 0.8 ? 21 : 15;
+    camera.userData.distance = w / h < 0.8 ? 20 : 14.5;
     camera.updateProjectionMatrix();
   }
   function place(time) {
-    const angle = -0.35 + progress * 0.9 + pointerX * 0.12;
-    const radius = camera.userData.distance + progress * 7;
-    camera.position.set(Math.sin(angle) * radius, 3.2 + progress * 3.5, Math.cos(angle) * radius);
-    camera.lookAt(0, 3.4 - progress * 1.2, 0);
+    const ease = cover * cover * (3 - 2 * cover);
+    const angle = -0.25 + page * 0.8 + lookX * 0.18;
+    const radius = camera.userData.distance + 8 * (1 - ease) + page * 5;
+    camera.position.set(Math.sin(angle) * radius, 2.6 + (1 - ease) * 2.2 + page * 3 + lookY * 0.8, Math.cos(angle) * radius);
+    camera.lookAt(0, 3.4 - page * 1.0, 0);
     for (const g of t.swaying) g.rotation.z = Math.sin(time * 0.8 + g.userData.sway) * 0.04;
+    for (const puff of scenery.userData.puffs) {puff.position.x += puff.userData.speed * 0.016;if (puff.position.x > 34) puff.position.x = -34;puff.quaternion.copy(camera.quaternion);}
     if (t.boat) {t.boat.position.y = Math.sin(time * 1.1) * 0.18;t.boat.rotation.z = Math.sin(time * 0.7) * 0.04;t.boat.rotation.x = Math.sin(time * 0.9) * 0.03;}
     if (t.sea) {
       const pos = t.sea.attributes.position.array, base = t.seaBase;
@@ -419,22 +546,61 @@ export async function mountScene(canvas, theme, {reducedMotion = false, lowPower
     const delta = Math.min(0.1, (now - (last || now)) / 1000);
     last = now;
     const time = (now - start) / 1000;
-    place(time); field.userData.update(time, delta);
+    place(time); field.userData.update(time, delta); updateBursts(delta);
     renderer.render(scene, camera);
   }
   function still() {place(2);field.userData.update(2, 0);renderer.render(scene, camera);}
+  // A tap scatters a handful of petals from where the finger landed.
+  const dummy = new Object3D();
+  function updateBursts(delta) {
+    let i = 0;
+    for (const b of burst.userData.bursts) for (const s of b.seeds) {
+      if (i >= 24) break;
+      s.life -= delta; s.x += s.vx * delta; s.y += s.vy * delta; s.vy -= 1.2 * delta; s.z += s.vz * delta;
+      dummy.position.set(s.x, s.y, s.z); dummy.rotation.set(s.life * 3, s.life * 2, 0);
+      dummy.scale.setScalar(Math.max(0, s.life) * 1.4); dummy.updateMatrix(); burst.setMatrixAt(i++, dummy.matrix);
+    }
+    for (; i < 24; i++) {dummy.scale.setScalar(0);dummy.updateMatrix();burst.setMatrixAt(i, dummy.matrix);}
+    burst.userData.bursts = burst.userData.bursts.filter(b => b.seeds.some(s => s.life > 0));
+    burst.instanceMatrix.needsUpdate = true;
+  }
+  const onTap = event => {
+    if (event.target.closest?.('button,a,input,select,textarea,label,summary')) return;
+    const point = new Vector3((event.clientX / innerWidth) * 2 - 1, -(event.clientY / innerHeight) * 2 + 1, 0.5).unproject(camera);
+    const origin = camera.position.clone().lerp(point, 6 / camera.position.distanceTo(point));
+    burst.userData.bursts = [{seeds: Array.from({length: 12}, () => ({x: origin.x, y: origin.y, z: origin.z, vx: (Math.random() - 0.5) * 3, vy: Math.random() * 2.2, vz: (Math.random() - 0.5) * 3, life: 1.2 + Math.random() * 0.6}))}, ...burst.userData.bursts].slice(0, 2);
+  };
   const onResize = () => {resize();if (reducedMotion) still();};
-  const onPointer = event => {pointerX = (event.clientX / innerWidth - 0.5) * 2;};
+  const onPointer = event => {if (event.pointerType === 'mouse') {lookX = (event.clientX / innerWidth - 0.5) * 2;lookY = (event.clientY / innerHeight - 0.5) * -1;}};
+  // Tilting the phone looks around (Android gives this without asking; iOS asks once on the first tap).
+  const onTilt = event => {
+    if (event.gamma == null) return;
+    lookX = Math.max(-1, Math.min(1, event.gamma / 30));
+    lookY = Math.max(-1, Math.min(1, (event.beta - 45) / 40)) * -0.6;
+  };
   addEventListener('resize', onResize);
-  if (!reducedMotion) addEventListener('pointermove', onPointer, {passive: true});
+  if (!reducedMotion) {
+    addEventListener('pointermove', onPointer, {passive: true});
+    addEventListener('deviceorientation', onTilt, {passive: true});
+    addEventListener('click', onTap);
+  }
   resize();
   if (reducedMotion) still(); else frame = requestAnimationFrame(draw);
   return {
-    setProgress(value) {progress = Math.max(0, Math.min(1, value));if (reducedMotion) still();},
+    setProgress(value) {
+      if (typeof value === 'number') {page = Math.max(0, Math.min(1, value));cover = 1;}
+      else {cover = Math.max(0, Math.min(1, value.cover ?? cover));page = Math.max(0, Math.min(1, value.page ?? page));}
+      if (reducedMotion) still();
+    },
+    // iOS only reports tilt after a permission prompt, which must come from a tap.
+    async requestTilt() {
+      const ask = globalThis.DeviceOrientationEvent?.requestPermission;
+      if (typeof ask === 'function') {try {await ask();} catch {}}
+    },
     dispose() {
       disposed = true; cancelAnimationFrame(frame);
-      removeEventListener('resize', onResize); removeEventListener('pointermove', onPointer);
-      renderer.dispose();
+      for (const [type, fn] of [['resize', onResize], ['pointermove', onPointer], ['deviceorientation', onTilt], ['click', onTap]]) removeEventListener(type, fn);
+      renderer.dispose(); renderer.forceContextLoss();
     },
   };
 }

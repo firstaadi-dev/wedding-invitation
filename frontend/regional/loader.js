@@ -40,10 +40,16 @@ export function applyRegionalTheme(id, {doc = document, win = globalThis} = {}) 
     .then(({mountScene}) => mountScene(canvas, theme, {reducedMotion, lowPower}))
     .then(scene => {
       root.dataset.scene = 'on';
+      // The cover is pinned while its track scrolls past: the camera walks in over that stretch,
+      // then turns slowly around the landmark for the rest of the page.
+      const track = doc.querySelector('.entrance-track');
       const update = () => {
-        const max = Math.max(1, doc.documentElement.scrollHeight - win.innerHeight);
-        scene.setProgress(win.scrollY / max);
+        const coverLength = Math.max(1, (track?.offsetHeight || win.innerHeight) - win.innerHeight);
+        const rest = Math.max(1, doc.documentElement.scrollHeight - win.innerHeight - coverLength);
+        scene.setProgress({cover: win.scrollY / coverLength, page: (win.scrollY - coverLength) / rest});
       };
+      // iOS reports phone tilt only after a prompt that must follow a tap; the envelope's open button is that tap.
+      doc.querySelector('#open-invitation')?.addEventListener('click', () => scene.requestTilt(), {once: true});
       win.addEventListener('scroll', update, {passive: true});
       update();
       return scene;

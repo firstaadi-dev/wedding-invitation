@@ -34,16 +34,14 @@
 [data-family="regional"] .envelope-flap {background:var(--r-button) var(--r-band,none);background-size:56px;}
 [data-family="regional"] .envelope-flap-left {border-right-color:color-mix(in srgb,var(--r-deep) 60%,transparent);}
 
-/* Sections: a veil over the scene with the motif faintly woven in. */
+/* Sections: transparent so the fixed scene shows through the veil. */
 [data-family="regional"] .scene {background:transparent;}
 [data-family="regional"] .scene:before,[data-family="regional"] .scene:after {display:none;}
 [data-family="regional"] .trees {display:none;}
+/* The same dark veil as the default theme, over the 3D scenery instead of the forest photo. */
 [data-family="regional"] .forest-backdrop,
 [data-family="regional"] :is(.event-scene,.location-scene,.gallery-scene,.farewell-scene,.couple-scene) .forest-backdrop {
-  background:
-    linear-gradient(180deg,color-mix(in srgb,var(--r-deep) 55%,transparent),color-mix(in srgb,var(--r-deep) 82%,transparent) 30%,color-mix(in srgb,var(--r-deep) 82%,transparent) 70%,color-mix(in srgb,var(--r-deep) 55%,transparent)),
-    var(--r-pattern,none);
-  background-size:auto,84px;
+  background:linear-gradient(color-mix(in srgb,var(--r-deep) 74%,transparent),color-mix(in srgb,var(--r-deep) 94%,transparent));
   opacity:1;
 }
 [data-family="regional"]:not([data-scene="on"]) .forest-backdrop {
@@ -52,17 +50,15 @@
   background-size:auto,84px;
 }
 
-/* Ornament above every section heading. */
-[data-family="regional"] .scene-copy > h2::before,
-[data-family="regional"] .cover-copy h1::after {
+/* The motif appears once, small, under the couple's names on the envelope. */
+[data-family="regional"] .envelope-print h1::after {
   content:"";
   display:block;
-  width:min(240px,72%);
-  height:30px;
-  margin:0 auto 18px;
+  width:min(200px,70%);
+  height:26px;
+  margin:10px auto 0;
   background:var(--r-ornament,none) center/contain no-repeat;
 }
-[data-family="regional"] .cover-copy h1::after {margin:14px auto 0;}
 
 /* Text and accents. */
 [data-family="regional"] :is(h1 em,.scene-copy>.eyebrow,.couple-ampersand,.leaf-mark,.verse-source,.countdown>p,.countdown-units span,.gallery-position) {color:var(--r-accent);}
@@ -75,10 +71,6 @@
 [data-family="regional"] .photo-placeholder {background:radial-gradient(ellipse at 50% 30%,var(--r-mid),var(--r-deep));border-color:color-mix(in srgb,var(--r-accent) 40%,transparent);}
 [data-family="regional"] .music-status {background:color-mix(in srgb,var(--r-mid) 94%,transparent);}
 
-/* Paper cards get an accent band along the top. */
-[data-family="regional"] :is(.event-paper,.location-paper,.guest-paper) {
-  box-shadow:inset 0 5px 0 var(--r-accent),0 18px 50px color-mix(in srgb,var(--r-deep) 60%,transparent);
-}
 [data-family="regional"] .wish-card {border-color:color-mix(in srgb,var(--r-accent) 45%,transparent);}
 
 @media (prefers-reduced-motion: reduce) {
