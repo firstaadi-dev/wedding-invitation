@@ -759,6 +759,47 @@ test('Neon-backed CMS and guest access end to end',async t => {
       assert.equal((await pool.query('SELECT count(*) FROM wedding.devices')).rows[0].count,'0');
       assert.equal((await pool.query('SELECT count(*) FROM wedding.responses')).rows[0].count,'0');
     });
+    await t.test('batch import and bulk actions handle large guest lists in a few atomic requests',async () => {
+      await pool.query('DELETE FROM wedding.rate_limits');
+      const listBatch = async () => (await adminRequest('/api/admin/guests')).value.filter(g => g.name.startsWith('Tamu Batch '));
+      const guests = Array.from({length:300},(_,i)=>({name:`Tamu Batch ${i}`,phone:i%2 ? '0812345678'+String(i).padStart(2,'0') : ''}));
+      const invalid = await adminRequest('/api/admin/guests/batch',{method:'POST',data:{guests:[...guests.slice(0,5),{name:''}]}});
+      assert.equal(invalid.response.status,400);
+      assert.equal((await listBatch()).length,0);
+      for (const data of [{guests:[]},{guests:Array.from({length:1001},()=>({name:'x'}))},{guests:[{name:'x',tenant_id:'other'}]},{}]) {
+        assert.equal((await adminRequest('/api/admin/guests/batch',{method:'POST',data})).response.status,400);
+      }
+      const created = await adminRequest('/api/admin/guests/batch',{method:'POST',data:{guests}});
+      assert.equal(created.response.status,201);assert.equal(created.value.created,300);
+      const saved = await listBatch();
+      assert.equal(saved.length,300);
+      assert.equal(new Set(saved.map(g => g.link)).size,300);
+      assert.equal(saved.find(g => g.name==='Tamu Batch 1').phone,'62812345678'+'01');
+      const ids = saved.map(g => g.id);
+      const unknown = await adminRequest('/api/admin/guests/bulk',{method:'POST',data:{ids:[ids[0],'00000000-0000-4000-8000-000000000000'],action:'deactivate'}});
+      assert.equal(unknown.response.status,404);
+      assert.equal((await listBatch()).every(g => g.active===1),true);
+      assert.equal((await adminRequest('/api/admin/guests/bulk',{method:'POST',data:{ids,action:'explode'}})).response.status,400);
+      const off = await adminRequest('/api/admin/guests/bulk',{method:'POST',data:{ids,action:'deactivate'}});
+      assert.equal(off.response.status,200);assert.equal(off.value.count,300);
+      assert.equal((await listBatch()).every(g => g.active===0),true);
+      assert.equal((await adminRequest('/api/admin/guests/bulk',{method:'POST',data:{ids:ids.slice(0,1),action:'activate'}})).response.status,200);
+      assert.equal((await adminRequest('/api/admin/guests/bulk',{method:'POST',data:{ids:ids.slice(0,1),action:'devices'}})).response.status,200);
+      const code = new URL(saved[0].link).pathname.slice(3);
+      const settings = await adminRequest('/api/admin/content',{method:'PUT',data:{hostWhatsapp:'0812 3456 7890',timeZone:'Asia/Makassar'}});
+      assert.equal(settings.response.status,200);
+      assert.equal(settings.value.settings.hostWhatsapp,'6281234567890');assert.equal(settings.value.settings.timeZone,'Asia/Makassar');
+      assert.ok((await request('/u/'+code)).value.includes('<meta name="host-whatsapp" content="6281234567890">'));
+      assert.equal((await request('/')).value.includes('host-whatsapp'),false);
+      for (const data of [{timeZone:'Europe/London'},{timeZone:''},{hostWhatsapp:'abc'}]) {
+        assert.equal((await adminRequest('/api/admin/content',{method:'PUT',data})).response.status,400);
+      }
+      await adminRequest('/api/admin/content',{method:'PUT',data:{hostWhatsapp:'',timeZone:'Asia/Jakarta'}});
+      assert.equal((await request('/u/'+code)).value.includes('host-whatsapp'),false);
+      const removed = await adminRequest('/api/admin/guests/bulk',{method:'POST',data:{ids,action:'delete'}});
+      assert.equal(removed.response.status,200);
+      assert.equal((await listBatch()).length,0);
+    });
     await t.test('logout invalidates server-side session',async () => {
       assert.equal((await adminRequest('/api/admin/logout',{method:'POST',data:{}})).response.status,200);
       assert.equal((await adminRequest('/api/admin/session')).response.status,401);

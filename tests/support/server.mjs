@@ -94,6 +94,7 @@ export async function startBackend({ origin, cmsOrigin=origin, endpoint }) {
         FINGERPRINT_ENDPOINT: endpoint,
         FINGERPRINT_API_ORIGIN: fingerprintOrigin,
         TEMPLATE_DIR: "frontend/dist",
+        LEGACY_ROOT_TENANT: "firsta-talitha",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });

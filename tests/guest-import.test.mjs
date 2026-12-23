@@ -23,18 +23,27 @@ test('Excel validation rejects empty files, missing names and invalid numbers be
   }
 });
 
-test('partial import stops on failure and leaves only unsaved rows for continuation', async () => {
-  const guests = [{name:'Sari',phone:''},{name:'Budi',phone:''},{name:'Dewi',phone:''}];
+test('import saves whole chunks and resumes from the first unsaved chunk', async () => {
+  const guests = Array.from({length:5}, (_, i) => ({name:`Tamu ${i+1}`,phone:''}));
   const calls = [], progress = [], failure = new Error('Unavailable');
-  const result = await saveImportedGuests(guests, async guest => {
-    calls.push(guest.name);
-    if (guest.name === 'Budi') throw failure;
-  }, value => progress.push(value));
-  assert.deepEqual(result, {saved:1,error:failure});
-  assert.deepEqual(calls, ['Sari','Budi']);
-  assert.deepEqual(progress, [1]);
+  const result = await saveImportedGuests(guests, async chunk => {
+    calls.push(chunk.map(guest => guest.name));
+    if (calls.length === 2) throw failure;
+  }, value => progress.push(value), 2);
+  assert.deepEqual(result, {saved:2,error:failure});
+  assert.deepEqual(calls, [['Tamu 1','Tamu 2'],['Tamu 3','Tamu 4']]);
+  assert.deepEqual(progress, [2]);
   const remaining = guests.slice(result.saved);
-  assert.deepEqual(await saveImportedGuests(remaining, async () => {}, () => {}), {saved:2,error:null});
+  const resumed = [];
+  assert.deepEqual(await saveImportedGuests(remaining, async chunk => resumed.push(chunk.length), () => {}, 2), {saved:3,error:null});
+  assert.deepEqual(resumed, [2,1]);
+});
+
+test('a 1,000-guest import needs only five requests by default', async () => {
+  const guests = Array.from({length:1000}, (_, i) => ({name:`Tamu ${i}`,phone:''}));
+  let requests = 0;
+  assert.deepEqual(await saveImportedGuests(guests, async () => {requests++;}, () => {}), {saved:1000,error:null});
+  assert.equal(requests, 5);
 });
 
 test('reads an actual Excel workbook including text, numeric and blank WhatsApp cells', async () => {

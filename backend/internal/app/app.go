@@ -31,7 +31,10 @@ import (
 
 type Config struct {
 	Origin, CMSOrigin, Endpoint, PublicKey, SecretKey, Region, Templates, FingerprintOrigin string
-	Production, TrustProxy                                                                  bool
+	// LegacyRootTenant is a tenant slug shown at "/" for visitors with no session
+	// (old root-fragment links). Empty means a neutral page with no tenant details.
+	LegacyRootTenant       string
+	Production, TrustProxy bool
 }
 type App struct {
 	Pool   *pgxpool.Pool

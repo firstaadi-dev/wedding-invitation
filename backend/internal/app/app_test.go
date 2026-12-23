@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"log"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -302,5 +303,22 @@ func TestEventTemplateNamesFollowSettingsAndEscapeHTML(t *testing.T) {
 	got = renderEventTemplate(template, "2027-01-09", map[string]any{})
 	if got != "<h1>Mempelai Pertama & Mempelai Kedua</h1> Sabtu, 9 Januari 2027" {
 		t.Fatalf("unexpected empty event template: %s", got)
+	}
+}
+func TestNeutralAccessPage(t *testing.T) {
+	template, err := os.ReadFile("../../../frontend/access.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := neutralAccessPage(string(template))
+	for _, leak := range []string{"{{", "}}", "og:", "Firsta", "Talitha"} {
+		if strings.Contains(page, leak) {
+			t.Errorf("neutral page must not contain %q", leak)
+		}
+	}
+	for _, want := range []string{"<h1>Undangan Pernikahan</h1>", "<title>Undangan Pernikahan</title>", `id="access-message"`, `content="noindex, nofollow"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("neutral page is missing %q", want)
+		}
 	}
 }

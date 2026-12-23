@@ -1,5 +1,5 @@
-import {countdownParts} from './countdown.js';
-import {eventSchedule, eventDateLabels, mapTitle} from './event.js';
+import {countdownParts, countdownTarget} from './countdown.js';
+import {eventSchedule, eventDateLabels, eventTimeZone, mapTitle} from './event.js';
 import {playAudio} from './audio.js';
 import {configureFadeIn} from './invitation.js';
 const music = document.querySelector('.music-status');
@@ -67,7 +67,7 @@ async function load() {
   const times = document.querySelectorAll('.pending-time');
   times[0].textContent = settings.ceremonyTime || 'Waktu akan diinformasikan';
   times[1].textContent = settings.receptionTime || 'Waktu akan diinformasikan';
-  startCountdown(settings.countdownTime || '00:00', schedule.countdownDate);
+  startCountdown(settings.countdownTime || '00:00', schedule.countdownDate, eventTimeZone(settings).offset);
   const gifts = document.querySelector('.gift-details');
   const accounts = settings.giftAccounts || [];
   gifts.hidden = settings.giftEnabled === 'false' || !accounts.length;
@@ -115,8 +115,8 @@ function photo(src,alt) {
   image.src = src;image.alt = alt;image.loading = 'lazy';image.decoding = 'async';
   return image;
 }
-function startCountdown(time, date) {
-  const target = Date.parse(`${date}T${time}:00+07:00`);
+function startCountdown(time, date, offset) {
+  const target = countdownTarget(date, time, offset);
   if (!Number.isFinite(target)) return;
   document.querySelector('.countdown').hidden = false;
   const numbers = document.querySelectorAll('.countdown-units strong');

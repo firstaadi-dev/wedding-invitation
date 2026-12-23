@@ -2,48 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {guestSummary,findGuests,mediaType,queryGuests,updateSelectedGuests} from '../frontend/admin-data.js';
 
-test('bulk delete sends only selected IDs and reports partial failure before the next batch', async () => {
+const bulk = (ids, action) => ['/api/admin/guests/bulk', 'POST', {ids, action}];
+
+test('bulk actions send selected IDs in chunks and stop at the first failed chunk', async () => {
   const calls = [], progress = [], failure = new Error('Delete failed');
   const result = await updateSelectedGuests(['a','b','c','d','e'], null, async (...args) => {
     calls.push(args);
-    if (args[0].endsWith('/b')) throw failure;
-  }, count => progress.push(count));
-  assert.deepEqual(calls, ['a','b','c','d'].map(id => [`/api/admin/guests/${id}`, 'DELETE']));
-  assert.deepEqual(result, {done:3,error:failure});
-  assert.deepEqual(progress, [3]);
+    if (calls.length === 2) throw failure;
+  }, count => progress.push(count), 2);
+  assert.deepEqual(calls, [bulk(['a','b'],'delete'), bulk(['c','d'],'delete')]);
+  assert.deepEqual(result, {done:2,error:failure});
+  assert.deepEqual(progress, [2]);
 });
 
-test('bulk delete completes multiple batches and status actions retain PATCH payloads', async () => {
-  const calls = [], progress = [];
-  assert.deepEqual(await updateSelectedGuests(['a','b','c','d','e'], null,
-    async (...args) => calls.push(args), count => progress.push(count)), {done:5,error:null});
-  assert.equal(calls.length, 5);
-  assert.deepEqual(progress, [4,5]);
-  for (const active of [true,false]) {
-    const updates = [];
-    assert.deepEqual(await updateSelectedGuests(['a'], active, async (...args) => updates.push(args), () => {}), {done:1,error:null});
-    assert.deepEqual(updates, [['/api/admin/guests/a','PATCH',{active}]]);
+test('bulk actions map CMS actions to server actions and report progress per chunk', async () => {
+  for (const [action, name] of [[null,'delete'],[true,'activate'],[false,'deactivate'],['devices','devices']]) {
+    const calls = [], progress = [];
+    assert.deepEqual(await updateSelectedGuests(['a','b','c','d','e'], action,
+      async (...args) => calls.push(args), count => progress.push(count), 4), {done:5,error:null});
+    assert.deepEqual(calls, [bulk(['a','b','c','d'],name), bulk(['e'],name)]);
+    assert.deepEqual(progress, [4,5]);
   }
-});
-
-test('bulk browser reset uses only selected device endpoints and reports progress across batches', async () => {
-  const calls = [], progress = [];
-  assert.deepEqual(await updateSelectedGuests(['a','b','c','d','e'], 'devices',
-    async (...args) => calls.push(args), count => progress.push(count)), {done:5,error:null});
-  assert.deepEqual(calls, ['a','b','c','d','e'].map(id => [`/api/admin/guests/${id}/devices`, 'DELETE']));
-  assert.deepEqual(progress, [4,5]);
-});
-
-test('bulk browser reset reports partial failure and stops before another batch', async () => {
-  const calls = [], progress = [], failure = new Error('Reset failed');
-  const result = await updateSelectedGuests(['a','b','c','d','e'], 'devices', async (...args) => {
-    calls.push(args);
-    if (args[0].endsWith('/b/devices')) throw failure;
-  }, count => progress.push(count));
-  assert.deepEqual(calls, ['a','b','c','d'].map(id => [`/api/admin/guests/${id}/devices`, 'DELETE']));
-  assert.deepEqual(result, {done:3,error:failure});
-  assert.deepEqual(progress, [3]);
   assert.deepEqual(await updateSelectedGuests([], 'devices', async () => assert.fail('No selection'), () => assert.fail('No progress')), {done:0,error:null});
+});
+
+test('a large selection is one request per 200 guests by default', async () => {
+  const ids = Array.from({length:450}, (_, i) => String(i));
+  let requests = 0;
+  assert.deepEqual(await updateSelectedGuests(ids, 'devices', async () => {requests++;}, () => {}), {done:450,error:null});
+  assert.equal(requests, 3);
 });
 
 test('CMS summary counts invitations separately from people, excluding inactive responses',() => {

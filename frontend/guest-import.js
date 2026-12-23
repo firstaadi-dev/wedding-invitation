@@ -24,15 +24,19 @@ export function importRows(rows) {
   return guests;
 }
 
-export async function saveImportedGuests(guests, create, progress) {
+// Each chunk is saved in one request and one transaction, so a failed chunk adds
+// nobody and the import can resume from `saved` without duplicates.
+export async function saveImportedGuests(guests, createBatch, progress, size = 200) {
   let saved = 0;
-  for (const guest of guests) {
+  for (let i = 0; i < guests.length; i += size) {
+    const chunk = guests.slice(i, i + size);
     try {
-      await create(guest);
+      await createBatch(chunk);
     } catch (error) {
       return {saved, error};
     }
-    progress(++saved);
+    saved += chunk.length;
+    progress(saved);
   }
   return {saved, error: null};
 }
