@@ -19,6 +19,8 @@ import {
 import { guestSummary, queryGuests, mediaType, updateSelectedGuests } from "../admin-data.js";
 import { cropRectangle, cropPhoto, photoFrame } from "../image-crop.js";
 import { importRows, saveImportedGuests, findDuplicates } from "../guest-import.js";
+import { regionalThemes, colorThemes } from "../regional/themes.js";
+import { themeImages } from "../regional/patterns.js";
 import { defaultEventDate, defaultVenueName, eventDateLabels, eventTimeZone, eventTimeZones } from "../event.js";
 import { fadeInSections, fadeInAnimations, playFadeIn } from "../fade-in.js";
 import type {
@@ -92,11 +94,19 @@ const Brand = () => (
   <a className="brand" href="#tamu" aria-label="weddinvita — Tamu Undangan"><img src="/assets/weddinvita-logo.svg" alt="" width="32" height="32"/>weddinvita</a>
 );
 type EditorSection = { id: string; title: string; short: string };
+const themeSwatches: Record<string, string> = {
+  joglo: "linear-gradient(135deg,#0b211b,#183d32 60%,#e3cfb0)",
+  malam: "linear-gradient(135deg,#0b1427,#1c2f57 60%,#e6cf9a)",
+  marun: "linear-gradient(135deg,#22090f,#5a1f2c 60%,#eec7b0)",
+  putih: "linear-gradient(135deg,#fffaf2,#efe5d4 60%,#8a5a3c)",
+};
+for (const theme of regionalThemes) {
+  const images = themeImages(theme);
+  themeSwatches[theme.id] = `url("${images.band}") center/36px, linear-gradient(135deg,${theme.palette.deep},${theme.palette.mid} 60%,${theme.palette.accent})`;
+}
 const invitationThemes = [
-  {id:"joglo",name:"Joglo Hutan",note:"Hijau hutan dan joglo, tampilan asli",swatch:"linear-gradient(135deg,#0b211b,#183d32 60%,#e3cfb0)"},
-  {id:"malam",name:"Malam Biru",note:"Biru malam dengan aksen emas",swatch:"linear-gradient(135deg,#0b1427,#1c2f57 60%,#e6cf9a)"},
-  {id:"marun",name:"Marun",note:"Merah marun dengan aksen rose gold",swatch:"linear-gradient(135deg,#22090f,#5a1f2c 60%,#eec7b0)"},
-  {id:"putih",name:"Putih Klasik",note:"Terang dan sederhana, tanpa ilustrasi",swatch:"linear-gradient(135deg,#fffaf2,#efe5d4 60%,#8a5a3c)"},
+  ...regionalThemes.map((theme) => ({id: theme.id, name: theme.name, note: theme.note, group: "Tema adat · animasi 3D"})),
+  ...colorThemes.map((theme) => ({...theme, group: "Ilustrasi hutan dan variasi warna"})),
 ];
 const eventSections: EditorSection[] = [
   {id:"pasangan",title:"Pasangan & keluarga",short:"Nama mempelai dan orang tua"},
@@ -2650,16 +2660,22 @@ function SettingsForm({
                 <header className="event-part-heading"><h2 tabIndex={-1}>Tampilan undangan</h2><p>Pilih tema, ayat atau kutipan, serta transisi tiap bagian saat tamu menggulir undangan.</p></header>
                 <section className="panel theme-panel">
                   <h3>Tema</h3>
-                  <div className="theme-options" role="radiogroup" aria-label="Tema undangan">
-                    {invitationThemes.map((theme) => (
-                      <label key={theme.id} className={`theme-option${(values.theme || "joglo") === theme.id ? " is-selected" : ""}`}>
-                        <input type="radio" name="theme" value={theme.id} checked={(values.theme || "joglo") === theme.id} onChange={() => { setValues({ ...values, theme: theme.id }); setDirty(true); }} />
-                        <span className="theme-swatch" style={{ background: theme.swatch }} aria-hidden="true" />
-                        <strong>{theme.name}</strong>
-                        <small>{theme.note}</small>
-                      </label>
-                    ))}
-                  </div>
+                  {[...new Set(invitationThemes.map((theme) => theme.group))].map((group) => (
+                    <fieldset key={group} className="theme-group">
+                      <legend>{group}</legend>
+                      <div className="theme-options">
+                        {invitationThemes.filter((theme) => theme.group === group).map((theme) => (
+                          <label key={theme.id} className={`theme-option${(values.theme || "joglo") === theme.id ? " is-selected" : ""}`}>
+                            <input type="radio" name="theme" value={theme.id} checked={(values.theme || "joglo") === theme.id} onChange={() => { setValues({ ...values, theme: theme.id }); setDirty(true); }} />
+                            <span className="theme-swatch" style={{ background: themeSwatches[theme.id] }} aria-hidden="true" />
+                            <strong>{theme.name}</strong>
+                            <small>{theme.note}</small>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  ))}
+                  <p className="help">Tema adat memakai animasi 3D di latar undangan. Di ponsel dengan memori kecil atau mode hemat data, tamu melihat motif dan warna yang sama tanpa animasi. Simpan, lalu buka Pratinjau untuk melihat hasilnya.</p>
                 </section>
                 <section className="panel verse-panel">
                   <h3>Ayat atau kutipan</h3>

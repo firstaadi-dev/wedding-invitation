@@ -1,0 +1,86 @@
+/* Regional themes (data-family="regional"). The fixed three.js canvas sits behind the page;
+   sections become translucent veils over it, patterned with the theme's motif. */
+/* Palettes for first paint, before the script runs. Kept equal to frontend/regional/themes.js by tests/regional.test.mjs. */
+[data-theme="jawa"] {--r-deep:#1d130c;--r-mid:#3b2618;--r-accent:#c9a35b;--r-accent2:#8a5a2b;--r-light:#f3e6cc;--r-ink:#2b1d12;--r-button:#7a4a22;}
+[data-theme="sunda"] {--r-deep:#0f1f17;--r-mid:#21402f;--r-accent:#d9b26b;--r-accent2:#7fa36b;--r-light:#f1ead6;--r-ink:#1d2a20;--r-button:#2f5d46;}
+[data-theme="minang"] {--r-deep:#1a0707;--r-mid:#5c1212;--r-accent:#d9a92e;--r-accent2:#a3271f;--r-light:#f6e7c4;--r-ink:#2a0d0d;--r-button:#8b1e1e;}
+[data-theme="batak"] {--r-deep:#0c0a0a;--r-mid:#2a1414;--r-accent:#c4302b;--r-accent2:#ece5da;--r-light:#f2ece3;--r-ink:#1a1212;--r-button:#9b1b1b;}
+[data-theme="bali"] {--r-deep:#1b0f0b;--r-mid:#4a2418;--r-accent:#e6b85c;--r-accent2:#b0533a;--r-light:#f7ecd9;--r-ink:#2a1710;--r-button:#8f3a24;}
+[data-theme="bugis"] {--r-deep:#06121f;--r-mid:#0f2d4a;--r-accent:#e0b14f;--r-accent2:#b1306a;--r-light:#eef0f2;--r-ink:#0d1b2a;--r-button:#8a2556;}
+[data-family="regional"] {
+  --forest:var(--r-mid);
+  --forest-dark:var(--r-deep);
+  --burgundy:var(--r-button);
+  --paper:var(--r-light);
+  --ink:var(--r-ink);
+}
+[data-family="regional"] body {background:var(--r-deep);}
+.regional-canvas {position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;pointer-events:none;}
+[data-family="regional"] main {position:relative;z-index:1;}
+
+/* Cover: the 3D scene shows through; the artwork of the default theme is hidden. */
+[data-family="regional"] :is(.entrance-picture,.entrance-trees,.entrance-shade) {display:none;}
+[data-family="regional"] .entrance-scene {
+  background:radial-gradient(ellipse at 50% 70%,transparent 30%,color-mix(in srgb,var(--r-deep) 70%,transparent) 100%);
+}
+[data-family="regional"]:not([data-scene="on"]) .entrance-scene {
+  background:radial-gradient(ellipse at 50% 35%,var(--r-mid),var(--r-deep) 75%),var(--r-pattern,none);
+}
+[data-family="regional"] .entrance-mist {background:linear-gradient(0deg,color-mix(in srgb,var(--r-deep) 85%,transparent),transparent);}
+[data-family="regional"] .cover-copy {text-shadow:0 2px 18px color-mix(in srgb,var(--r-deep) 70%,transparent);}
+
+/* Envelope: the theme's motif and colors in place of the botanical print. */
+[data-family="regional"] .envelope-card {background:var(--r-button);border-color:var(--r-accent);}
+[data-family="regional"] .envelope-flap {background:var(--r-button) var(--r-band,none);background-size:56px;}
+[data-family="regional"] .envelope-flap-left {border-right-color:color-mix(in srgb,var(--r-deep) 60%,transparent);}
+
+/* Sections: a veil over the scene with the motif faintly woven in. */
+[data-family="regional"] .scene {background:transparent;}
+[data-family="regional"] .scene:before,[data-family="regional"] .scene:after {display:none;}
+[data-family="regional"] .trees {display:none;}
+[data-family="regional"] .forest-backdrop,
+[data-family="regional"] :is(.event-scene,.location-scene,.gallery-scene,.farewell-scene,.couple-scene) .forest-backdrop {
+  background:
+    linear-gradient(180deg,color-mix(in srgb,var(--r-deep) 55%,transparent),color-mix(in srgb,var(--r-deep) 82%,transparent) 30%,color-mix(in srgb,var(--r-deep) 82%,transparent) 70%,color-mix(in srgb,var(--r-deep) 55%,transparent)),
+    var(--r-pattern,none);
+  background-size:auto,84px;
+  opacity:1;
+}
+[data-family="regional"]:not([data-scene="on"]) .forest-backdrop {
+  background:linear-gradient(180deg,var(--r-deep),var(--r-mid) 50%,var(--r-deep)),var(--r-pattern,none);
+  background-blend-mode:normal;
+  background-size:auto,84px;
+}
+
+/* Ornament above every section heading. */
+[data-family="regional"] .scene-copy > h2::before,
+[data-family="regional"] .cover-copy h1::after {
+  content:"";
+  display:block;
+  width:min(240px,72%);
+  height:30px;
+  margin:0 auto 18px;
+  background:var(--r-ornament,none) center/contain no-repeat;
+}
+[data-family="regional"] .cover-copy h1::after {margin:14px auto 0;}
+
+/* Text and accents. */
+[data-family="regional"] :is(h1 em,.scene-copy>.eyebrow,.couple-ampersand,.leaf-mark,.verse-source,.countdown>p,.countdown-units span,.gallery-position) {color:var(--r-accent);}
+[data-family="regional"] :is(.introduction,.closing-line) {color:color-mix(in srgb,var(--r-light) 88%,transparent);}
+[data-family="regional"] .arabic {color:var(--r-light);}
+[data-family="regional"] .verse-source {border-bottom-color:color-mix(in srgb,var(--r-accent) 45%,transparent);}
+[data-family="regional"] .countdown-units>div+div {border-left-color:color-mix(in srgb,var(--r-accent) 30%,transparent);}
+[data-family="regional"] :is(button,a,.gift-details summary,.gallery-featured):focus-visible {outline-color:var(--r-accent);}
+[data-family="regional"] .gallery-thumbnails button[aria-pressed="true"] {outline-color:var(--r-accent);}
+[data-family="regional"] .photo-placeholder {background:radial-gradient(ellipse at 50% 30%,var(--r-mid),var(--r-deep));border-color:color-mix(in srgb,var(--r-accent) 40%,transparent);}
+[data-family="regional"] .music-status {background:color-mix(in srgb,var(--r-mid) 94%,transparent);}
+
+/* Paper cards get an accent band along the top. */
+[data-family="regional"] :is(.event-paper,.location-paper,.guest-paper) {
+  box-shadow:inset 0 5px 0 var(--r-accent),0 18px 50px color-mix(in srgb,var(--r-deep) 60%,transparent);
+}
+[data-family="regional"] .wish-card {border-color:color-mix(in srgb,var(--r-accent) 45%,transparent);}
+
+@media (prefers-reduced-motion: reduce) {
+  .regional-canvas {opacity:.9;}
+}

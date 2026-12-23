@@ -176,7 +176,7 @@ func validateSettings(v map[string]any) {
 			}
 		}
 	}
-	if raw, exists := v["theme"]; exists && raw != "joglo" && raw != "malam" && raw != "marun" && raw != "putih" {
+	if raw, exists := v["theme"]; exists && !invitationThemes[text(raw)] {
 		fail(400, "theme", "Pilih tema undangan yang tersedia.")
 	}
 	if raw, exists := v["verseMode"]; exists && raw != "quran" && raw != "custom" && raw != "hidden" {

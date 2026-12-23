@@ -163,7 +163,11 @@ func (a *App) html(w http.ResponseWriter, r *http.Request) {
 	html := renderEventTemplate(string(file), eventDate, settings)
 	// Set the theme on first paint so the page does not flash the default colors.
 	if theme := text(settings["theme"]); filename == "index.html" && invitationThemes[theme] {
-		html = strings.Replace(html, `<html lang="id">`, `<html lang="id" data-theme="`+theme+`">`, 1)
+		attributes := ` data-theme="` + theme + `"`
+		if regionalThemes[theme] {
+			attributes += ` data-family="regional"`
+		}
+		html = strings.Replace(html, `<html lang="id">`, `<html lang="id"`+attributes+`>`, 1)
 	}
 	if private && filename == "access.html" {
 		html = neutralBody(string(file))
@@ -171,7 +175,10 @@ func (a *App) html(w http.ResponseWriter, r *http.Request) {
 	writeHTML(w, r, titlePattern.ReplaceAllStringFunc(html, func(string) string { return metadata }))
 }
 
-var invitationThemes = map[string]bool{"joglo": true, "malam": true, "marun": true, "putih": true}
+// Keep in step with frontend/regional/themes.js; the build test compares both lists.
+var invitationThemes = map[string]bool{"joglo": true, "malam": true, "marun": true, "putih": true,
+	"jawa": true, "sunda": true, "minang": true, "batak": true, "bali": true, "bugis": true}
+var regionalThemes = map[string]bool{"jawa": true, "sunda": true, "minang": true, "batak": true, "bali": true, "bugis": true}
 
 var (
 	legacyRoute        = regexp.MustCompile(`^/i/([a-z0-9]+(?:-[a-z0-9]+)*)$`)

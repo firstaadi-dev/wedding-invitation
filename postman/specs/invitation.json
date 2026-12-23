@@ -4107,8 +4107,8 @@
           },
           "theme": {
             "type": "string",
-            "enum": ["joglo", "malam", "marun", "putih"],
-            "description": "Invitation look. joglo is the original forest design; malam and marun recolor it; putih is a light page without artwork. Set on <html data-theme> at render time. Unset means joglo."
+            "enum": ["joglo", "malam", "marun", "putih", "jawa", "sunda", "minang", "batak", "bali", "bugis"],
+            "description": "Invitation look. joglo is the original forest design; malam and marun recolor it; putih is a light page without artwork. jawa, sunda, minang, batak, bali and bugis are regional themes with a three.js backdrop and code-generated motifs; they also set data-family=\"regional\". Set on <html> at render time. Unset means joglo."
           },
           "verseMode": {
             "type": "string",

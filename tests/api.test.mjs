@@ -864,6 +864,8 @@ test('Neon-backed CMS and guest access end to end',async t => {
       assert.ok((await request('/',{jar})).value.includes('<html lang="id" data-theme="putih">'));
       const guestView = (await request('/api/invitation',{jar})).value.settings;
       assert.equal(guestView.theme,'putih');assert.equal(guestView.verseSource,'Kutipan');
+      await adminRequest('/api/admin/content',{method:'PUT',data:{theme:'bali'}});
+      assert.ok((await request('/',{jar})).value.includes('<html lang="id" data-theme="bali" data-family="regional">'));
       await adminRequest('/api/admin/content',{method:'PUT',data:{theme:'joglo',verseMode:'quran'}});
       assert.ok((await request('/u/'+code)).value.includes('<h1>Nara <em>&</em> Dimas</h1>'));
       assert.equal(created.value.guest.sentAt,null);

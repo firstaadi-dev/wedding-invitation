@@ -324,7 +324,7 @@ func TestNeutralAccessPage(t *testing.T) {
 }
 
 func TestThemeAndVerse(t *testing.T) {
-	for _, theme := range []string{"joglo", "malam", "marun", "putih"} {
+	for _, theme := range []string{"joglo", "malam", "marun", "putih", "jawa", "sunda", "minang", "batak", "bali", "bugis"} {
 		validateSettings(map[string]any{"theme": theme})
 	}
 	for _, theme := range []any{"", "forest", 1, nil, true} {

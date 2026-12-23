@@ -3,6 +3,8 @@ import {eventSchedule, eventDateLabels, eventTimeZone, defaultVenueName, mapTitl
 import {playAudio} from './audio.js';
 import {configureFadeIn} from './invitation.js';
 import {calendarEvent, googleCalendarUrl, icsFile, directionLinks} from './calendar.js';
+import {themeIds} from './regional/themes.js';
+import {applyRegionalTheme} from './regional/loader.js';
 const music = document.querySelector('.music-status');
 if (location.hash) location.replace(`${location.pathname}?access=1${location.hash}`);
 const scope = new URLSearchParams();
@@ -143,9 +145,9 @@ async function load() {
 }
 // Gallery thumbnails ask the server for a small copy; other sources stay as they are.
 const thumbnail = src => src.startsWith('/media/') ? `${src}?size=thumb` : src;
-const themes = ['joglo','malam','marun','putih'];
 function applyTheme(theme) {
-  document.documentElement.dataset.theme = themes.includes(theme) ? theme : 'joglo';
+  document.documentElement.dataset.theme = themeIds.includes(theme) ? theme : 'joglo';
+  applyRegionalTheme(theme);
 }
 // The Quran verse is the default; couples can write their own quote or hide the section.
 function applyVerse(settings) {

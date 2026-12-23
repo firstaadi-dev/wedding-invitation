@@ -59,6 +59,8 @@ Di undangan, tiap acara punya tombol **Simpan ke Google Calendar** dan **Kalende
 
 Di Detail Acara → Tampilan undangan, pasangan memilih tema (**Joglo Hutan** bawaan, **Malam Biru**, **Marun**, atau **Putih Klasik** yang terang tanpa ilustrasi) dan isi bagian pembuka: QS. Ar-Rum 30:21 bawaan, ayat atau kutipan sendiri (teks asli opsional, teks, sumber, dan makna), atau disembunyikan. Tema dipasang di server pada `<html data-theme>` agar warna tidak berkedip saat halaman dimuat.
 
+Enam **tema adat** (Jawa, Sunda, Minangkabau, Batak, Bali, Bugis) menampilkan adegan 3D three.js di belakang undangan: pendopo joglo dengan gunungan, rumah julang ngapak, rumah gadang bergonjong, rumah bolon di tepi Danau Toba, candi bentar dengan penjor, dan kapal pinisi di laut, masing-masing dengan partikel (melati, daun, kilau emas, bara, kamboja, bintang). Semua model, tekstur, dan motif kain (kawung, anyaman bilik, pucuk rebung, gorga, patra, lipa' sabbe) dibuat lewat kode di `frontend/regional/`, tanpa file gambar. Modul three.js (sekitar 150 KB gzip) hanya diunduh untuk tema adat. Ponsel dengan memori 2 GB atau kurang, mode hemat data, dan browser tanpa WebGL menampilkan motif dan warna yang sama tanpa 3D; pengguna dengan reduced motion mendapat satu gambar diam. Kamera bergerak pelan mengikuti scroll.
+
 Tampilan galeri dapat dipilih di **Foto & Lagu → Galeri undangan**. Mode bawaan **8 foto** menampilkan foto besar, penanda posisi, dan thumbnail 4 × 2 tanpa kolase. Mode **9 foto** memakai tampilan sebelumnya: foto besar, thumbnail geser, dan kolase. Mengganti mode tidak menghapus foto; mode 8 hanya menampilkan slot Foto 1–8 di CMS dan undangan, sementara Foto 9 tetap tersimpan.
 
 ## Sumbangan, konfirmasi & ucapan

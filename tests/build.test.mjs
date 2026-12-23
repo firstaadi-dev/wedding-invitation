@@ -44,3 +44,11 @@ test('invitation CSS keeps its imported sheets and self-hosted fonts',async()=>{
  for(const marker of ['invitation-gallery-frame','transition-foliage','data-theme','Cormorant Garamond'])assert.ok(css.includes(marker),marker);
  assert.ok(!css.includes('@import'));assert.ok(!css.includes('fonts.googleapis.com'));
 });
+test('theme ids match between the backend and the invitation',async()=>{
+ const {themeIds,regionalThemes}=await import('../frontend/regional/themes.js');
+ const go=await readFile('backend/internal/app/html.go','utf8');
+ const all=[...go.match(/invitationThemes = map\[string\]bool\{([^}]+)\}/)[1].matchAll(/"([a-z]+)"/g)].map(m=>m[1]);
+ const regional=[...go.match(/regionalThemes = map\[string\]bool\{([^}]+)\}/)[1].matchAll(/"([a-z]+)"/g)].map(m=>m[1]);
+ assert.deepEqual([...all].sort(),[...themeIds].sort());
+ assert.deepEqual([...regional].sort(),regionalThemes.map(t=>t.id).sort());
+});
