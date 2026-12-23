@@ -100,11 +100,18 @@ func (a *App) html(w http.ResponseWriter, r *http.Request) {
 	}
 	file, err := os.ReadFile(filepath.Join(a.Config.Templates, filename))
 	must(err)
+	if tenant == "" && a.Config.LegacyRootTenant != "" {
+		// Opt-in for old root links (https://invitation.domain/#token) whose preview
+		// must keep showing one tenant. Without it, no visitor sees a customer's details.
+		tenant = text(row(r.Context(), a.Pool, "SELECT id::text AS id FROM wedding.tenants WHERE slug=$1", a.Config.LegacyRootTenant)["id"])
+	}
 	if tenant == "" {
-		tenant = text(row(r.Context(), a.Pool, "SELECT id::text AS id FROM wedding.tenants WHERE slug='firsta-talitha'")["id"])
-		if tenant == "" {
+		if filename != "access.html" {
 			fail(404, "not_found", "Undangan tidak ditemukan.")
 		}
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+		writeHTML(w, r, neutralAccessPage(string(file)))
+		return
 	}
 	s := row(r.Context(), a.Pool, `SELECT s.value,m.id AS "previewId",t.public_id::text AS public_id FROM wedding.settings s JOIN wedding.tenants t ON t.id=s.tenant_id LEFT JOIN wedding.media m ON m.tenant_id=s.tenant_id AND m.slot='preview' WHERE s.tenant_id=$1`, tenant)
 	if s == nil {
@@ -132,6 +139,12 @@ func (a *App) html(w http.ResponseWriter, r *http.Request) {
 	if coded {
 		metadata += fmt.Sprintf(`
 <meta name="invitation-path" content="/%s">`, text(s["public_id"]))
+		// Only someone holding a valid guest code sees the couple's contact number,
+		// so a guest who cannot get past the device check can still ask for help.
+		if phone := text(settings["hostWhatsapp"]); hostPhonePattern.MatchString(phone) {
+			metadata += fmt.Sprintf(`
+<meta name="host-whatsapp" content="%s">`, phone)
+		}
 	}
 	if id := text(s["previewId"]); id != "" {
 		metadata += fmt.Sprintf(`
@@ -142,11 +155,32 @@ func (a *App) html(w http.ResponseWriter, r *http.Request) {
 <meta property="og:image:alt" content="%s">`, escapeHTML(a.Config.Origin), id, title)
 	}
 	html := renderEventTemplate(string(file), eventDate, settings)
-	result := regexp.MustCompile(`<title>.*?</title>`).ReplaceAllStringFunc(html, func(string) string { return metadata })
+	writeHTML(w, r, titlePattern.ReplaceAllStringFunc(html, func(string) string { return metadata }))
+}
+
+var (
+	hostPhonePattern   = regexp.MustCompile(`^[1-9][0-9]{7,14}$`)
+	titlePattern       = regexp.MustCompile(`<title>.*?</title>`)
+	partnerHeading     = regexp.MustCompile(`(?s)<h1>\s*\{\{PARTNER_ONE\}\}.*?\{\{PARTNER_TWO\}\}\s*</h1>`)
+	eventDateParagraph = regexp.MustCompile(`<p>\s*\{\{EVENT_DATE\}\}\s*</p>`)
+)
+
+// neutralAccessPage renders the access page for a visitor who brought no link or
+// session: no couple names, date, venue or preview image of any tenant.
+func neutralAccessPage(template string) string {
+	page := partnerHeading.ReplaceAllString(template, "<h1>Undangan Pernikahan</h1>")
+	page = eventDateParagraph.ReplaceAllString(page, "")
+	page = strings.NewReplacer("{{PARTNER_ONE}}", "", "{{PARTNER_TWO}}", "", "{{EVENT_DATE}}", "").Replace(page)
+	metadata := `<title>Undangan Pernikahan</title>
+<meta name="description" content="Buka tautan undangan pribadi yang Anda terima.">
+<meta name="robots" content="noindex, nofollow">`
+	return titlePattern.ReplaceAllStringFunc(page, func(string) string { return metadata })
+}
+func writeHTML(w http.ResponseWriter, r *http.Request, page string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Length", fmt.Sprint(len(result)))
+	w.Header().Set("Content-Length", fmt.Sprint(len(page)))
 	w.WriteHeader(200)
 	if r.Method != "HEAD" {
-		_, _ = w.Write([]byte(result))
+		_, _ = w.Write([]byte(page))
 	}
 }

@@ -19,7 +19,7 @@ import {
 import { guestSummary, queryGuests, mediaType, updateSelectedGuests } from "../admin-data.js";
 import { cropRectangle, cropPhoto, photoFrame } from "../image-crop.js";
 import { importRows, saveImportedGuests } from "../guest-import.js";
-import { defaultEventDate, defaultVenueName, eventDateLabels } from "../event.js";
+import { defaultEventDate, defaultVenueName, eventDateLabels, eventTimeZone, eventTimeZones } from "../event.js";
 import { fadeInSections, fadeInAnimations, playFadeIn } from "../fade-in.js";
 import type {
   SectionFadeIn,
@@ -497,9 +497,9 @@ function GuestImport({api, refresh, onClose}: {api: API; refresh: () => Promise<
     setBusy(true);
     setError("");
     const result = await saveImportedGuests(guests,
-      (guest: {name: string; phone: string}) => api("/api/admin/guests", "POST", guest), (count: number) => setSaved(saved + count));
+      (chunk: {name: string; phone: string}[]) => api("/api/admin/guests/batch", "POST", {guests: chunk}), (count: number) => setSaved(saved + count));
     setGuests(guests.slice(result.saved));
-    let message = result.error ? `Import berhenti: ${errorMessage(result.error)} Periksa daftar tamu sebelum melanjutkan agar tidak ada duplikat.` : "";
+    let message = result.error ? `Import berhenti: ${errorMessage(result.error)} ${guests.length - result.saved} tamu yang belum tersimpan masih ada di bawah; tekan Import tamu lagi untuk melanjutkan.` : "";
     try { await refresh(); } catch (e) { message += ` Daftar belum diperbarui: ${errorMessage(e)} Muat ulang halaman.`; }
     setError(message);
     setBusy(false);
@@ -1986,6 +1986,7 @@ function SettingsForm({
       setBusy(false);
     }
   }
+  const zone = eventTimeZone(values);
   let mapPreview = "";
   try {
     const url = new URL(values.mapEmbedUrl || "");
@@ -2220,6 +2221,21 @@ function SettingsForm({
                 <h3>Rangkaian Acara</h3>
               </div>
               {field("eventDate", "Tanggal acara utama", 10, "", false, "date")}
+              <label>
+                Zona waktu acara
+                <select
+                  name="timeZone"
+                  value={zone.id}
+                  onChange={(e) => {
+                    setValues({ ...values, timeZone: e.target.value });
+                    setDirty(true);
+                  }}
+                >
+                  {eventTimeZones.map((item) => (
+                    <option key={item.id} value={item.id}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
               <div className="event-group">
                 <h3>
                   <span>1</span>Acara pertama
@@ -2232,7 +2248,7 @@ function SettingsForm({
                     "ceremonyTime",
                     "Jam acara pertama",
                     80,
-                    "Contoh: 09.00 WIB",
+                    `Contoh: 09.00 ${zone.label}`,
                   )}
                 </div>
               </div>
@@ -2248,7 +2264,7 @@ function SettingsForm({
                     "receptionTime",
                     "Jam acara kedua",
                     80,
-                    "Contoh: 11.00–13.00 WIB",
+                    `Contoh: 11.00–13.00 ${zone.label}`,
                   )}
                 </div>
               </div>
@@ -2264,7 +2280,7 @@ function SettingsForm({
                 {field("countdownDate", "Tanggal tujuan hitung mundur", 10, "", false, "date")}
                 {field(
                   "countdownTime",
-                  "Waktu tujuan hitung mundur (WIB)",
+                  `Waktu tujuan hitung mundur (${zone.label})`,
                   5,
                   "",
                   false,
@@ -2272,7 +2288,7 @@ function SettingsForm({
                 )}
               </div>
               <p className="help">
-                {values.countdownDate || eventDate ? `Menuju ${eventDateLabels(values.countdownDate || eventDate).full}.` : "Hitung mundur tampil setelah tanggal ditentukan."} Tanggal kosong memakai tanggal acara utama; waktu kosong memakai pukul 00.00 WIB.
+                {values.countdownDate || eventDate ? `Menuju ${eventDateLabels(values.countdownDate || eventDate).full}.` : "Hitung mundur tampil setelah tanggal ditentukan."} Tanggal kosong memakai tanggal acara utama; waktu kosong memakai pukul 00.00 {zone.label}.
               </p>
             </section>
               </section>
@@ -2614,6 +2630,17 @@ function SettingsForm({
                 mengikuti batas yang berlaku. Atur pengecualian melalui Edit Tamu.
               </p>
             </section>
+<section className="panel">
+              <h3>Bantuan untuk tamu</h3>
+              {field("hostWhatsapp", "Nomor WhatsApp pengundang", 40, "Contoh: 0812 3456 7890", false, "tel")}
+              <p className="help">
+                Jika tamu gagal membuka undangan (misalnya karena pemblokir iklan
+                atau batas browser tercapai), halaman pembuka menampilkan tombol
+                untuk menghubungi nomor ini lewat WhatsApp. Nomor hanya terlihat
+                oleh pemegang tautan tamu yang valid. Kosongkan untuk
+                menyembunyikan tombol.
+              </p>
+            </section>
               </section>
               <div className="event-part-pager">
                 <button type="button" disabled={busy || part===sections[0].id} onClick={()=>showPart(sections[sections.findIndex(item=>item.id===part)-1].id)}>Sebelumnya</button>
@@ -2629,7 +2656,7 @@ function SettingsForm({
                   <div><dt>Tanggal acara</dt><dd>{event.date}</dd></div>
                   <div><dt>Rangkaian acara</dt><dd>{values.ceremonyTitle || "Acara pertama"} · {event.ceremonyDate} · {values.ceremonyTime || "Waktu akan diinformasikan"} · {event.ceremonyVenue}<br/>{values.receptionTitle || "Acara kedua"} · {event.receptionDate} · {values.receptionTime || "Waktu akan diinformasikan"} · {event.receptionVenue}</dd></div>
                   <div><dt>Tempat</dt><dd>{venueName}</dd></div>
-                  <div><dt>Tujuan countdown</dt><dd>{eventDateLabels(values.countdownDate || eventDate).full}{(values.countdownDate || eventDate) && ` · ${values.countdownTime || "00:00"} WIB`}</dd></div>
+                  <div><dt>Tujuan countdown</dt><dd>{eventDateLabels(values.countdownDate || eventDate).full}{(values.countdownDate || eventDate) && ` · ${values.countdownTime || "00:00"} ${zone.label}`}</dd></div>
                   <div><dt>Informasi hadiah</dt><dd>{giftEnabled ? (giftDisplay === "open" ? "Langsung terbuka" : "Tersembunyi dulu") : "Disembunyikan"} · {giftAccounts.length} informasi</dd></div>
                   <div><dt>Efek fade-in</dt><dd>{values.fadeInMode === "disabled" ? "Nonaktif" : values.fadeInMode === "repeat" ? "Aktif bolak-balik" : "Aktif sekali"}</dd></div>
                   <div><dt>Batas akses</dt><dd>{values.deviceLimitEnabled==="false" ? "Tanpa limit global" : `${values.deviceLimit} browser per undangan`}</dd></div>

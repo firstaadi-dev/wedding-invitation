@@ -26,3 +26,13 @@ export function eventDateLabels(value = defaultEventDate) {
 }
 
 export const mapTitle = venue => venue ? `Peta lokasi acara — ${venue}` : 'Peta lokasi acara';
+
+// Indonesia's three zones. Times typed in the CMS and the countdown follow the event's zone.
+export const eventTimeZones = [
+  {id:'Asia/Jakarta', label:'WIB', offset:'+07:00', name:'WIB (Jawa, Sumatra, Kalimantan Barat dan Tengah)'},
+  {id:'Asia/Makassar', label:'WITA', offset:'+08:00', name:'WITA (Bali, NTB, NTT, Sulawesi, Kalimantan Selatan, Timur, Utara)'},
+  {id:'Asia/Jayapura', label:'WIT', offset:'+09:00', name:'WIT (Maluku, Papua)'},
+];
+export function eventTimeZone(settings = {}) {
+  return eventTimeZones.find(zone => zone.id === settings.timeZone) || eventTimeZones[0];
+}

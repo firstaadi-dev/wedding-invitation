@@ -40,7 +40,11 @@ FINGERPRINT_PUBLIC_KEY=PUBLIC_KEY
 FINGERPRINT_SECRET_KEY=SECRET_KEY
 FINGERPRINT_REGION=ap
 FINGERPRINT_ENDPOINT=https://SUBDOMAIN_FINGERPRINT_ACTIVE
+# Opsional: slug tenant untuk tautan lama berbentuk https://invitation.domain.id/#token
+LEGACY_ROOT_TENANT=
 ```
+
+`LEGACY_ROOT_TENANT` kosong membuat pengunjung `/` tanpa sesi melihat halaman netral tanpa nama, tanggal, atau tempat acara siapa pun. Isi dengan slug tenant (misalnya `firsta-talitha`) hanya jika tautan lama berbentuk `/#token` masih perlu menampilkan pratinjau undangan tersebut.
 
 Nilai mentah tanpa tanda kutip. Hash bootstrap hanya diperlukan jika migration versi 1 belum tercatat; jangan mengganti hash akun existing. Isi juga environment hash provisioning akun baru jika diperlukan. Jangan isi `FINGERPRINT_API_ORIGIN` di produksi: variabel itu mengarahkan HTTP client ke simulation lokal saat tes. Jangan membawa `RENDER` atau koneksi tes ke VPS.
 

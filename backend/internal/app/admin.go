@@ -130,7 +130,7 @@ func validMap(v any) bool {
 	return err == nil && u.Scheme == "https" && u.Host == "www.google.com" && u.User == nil && strings.HasPrefix(u.Path, "/maps/embed")
 }
 func validateSettings(v map[string]any) {
-	only(v, "partnerOneName", "partnerTwoName", "partnerOneFather", "partnerOneMother", "partnerTwoFather", "partnerTwoMother", "giftEnabled", "giftDisplay", "giftAccounts", "ceremonyTitle", "receptionTitle", "ceremonyTime", "receptionTime", "countdownTime", "countdownDate", "eventDate", "ceremonyDate", "receptionDate", "venueName", "ceremonyVenue", "receptionVenue", "mapEmbedUrl", "whatsappTemplate", "linkPreviewTitle", "linkPreviewDescription", "deviceLimitEnabled", "deviceLimit", "galleryLayout", "fadeInMode", "fadeInSections")
+	only(v, "partnerOneName", "partnerTwoName", "partnerOneFather", "partnerOneMother", "partnerTwoFather", "partnerTwoMother", "giftEnabled", "giftDisplay", "giftAccounts", "ceremonyTitle", "receptionTitle", "ceremonyTime", "receptionTime", "countdownTime", "countdownDate", "eventDate", "ceremonyDate", "receptionDate", "venueName", "ceremonyVenue", "receptionVenue", "mapEmbedUrl", "whatsappTemplate", "linkPreviewTitle", "linkPreviewDescription", "deviceLimitEnabled", "deviceLimit", "galleryLayout", "fadeInMode", "fadeInSections", "hostWhatsapp", "timeZone")
 	if raw, exists := v["fadeInMode"]; exists && raw != "disabled" && raw != "once" && raw != "repeat" {
 		fail(400, "fade_in_mode", "Pilih efek fade-in yang valid.")
 	}
@@ -159,6 +159,12 @@ func validateSettings(v map[string]any) {
 				}
 			}
 		}
+	}
+	if raw, exists := v["hostWhatsapp"]; exists {
+		v["hostWhatsapp"] = validPhone(raw)
+	}
+	if raw, exists := v["timeZone"]; exists && raw != "Asia/Jakarta" && raw != "Asia/Makassar" && raw != "Asia/Jayapura" {
+		fail(400, "time_zone", "Pilih zona waktu WIB, WITA, atau WIT.")
 	}
 	if raw, exists := v["galleryLayout"]; exists && raw != "8" && raw != "9" {
 		fail(400, "gallery_layout", "Pilih tampilan galeri 8 atau 9 foto.")
@@ -305,7 +311,7 @@ func validateSettings(v map[string]any) {
 	if raw, exists := v["countdownTime"]; exists {
 		s, ok := raw.(string)
 		if !ok || !match(`^(?:|(?:[01]\d|2[0-3]):[0-5]\d)$`, s) {
-			fail(400, "countdown_time", "Waktu tujuan hitung mundur tidak valid. Gunakan format 24 jam, misalnya 09:00 (WIB).")
+			fail(400, "countdown_time", "Waktu tujuan hitung mundur tidak valid. Gunakan format 24 jam, misalnya 09:00.")
 		}
 	}
 	if raw, exists := v["mapEmbedUrl"]; exists && !validMap(raw) {
@@ -350,6 +356,14 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 			jsonResponse(w, 201, map[string]any{"guest": a.guest(ctx, a.Pool, id, tenant, text(s["public_id"])), "link": link})
 			return
 		}
+	}
+	if path == "/api/admin/guests/batch" && method == "POST" {
+		jsonResponse(w, 201, a.createGuests(w, r, tenant))
+		return
+	}
+	if path == "/api/admin/guests/bulk" && method == "POST" {
+		jsonResponse(w, 200, a.bulkGuests(w, r, tenant))
+		return
 	}
 	m := regexp.MustCompile(`^/api/admin/guests/([a-f0-9-]{36})(?:/(link|devices))?$`).FindStringSubmatch(path)
 	if m != nil {
@@ -459,4 +473,94 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fail(404, "not_found", "Halaman tidak ditemukan.")
+}
+
+// maxGuestBatch matches the CMS import limit, so one Excel file is one request per chunk.
+const maxGuestBatch = 1000
+
+var guestIDPattern = regexp.MustCompile(`^[a-f0-9-]{36}$`)
+
+// createGuests adds many guests in one transaction. One request counts once
+// against the admin rate limit, so a large import no longer stops at 429.
+func (a *App) createGuests(w http.ResponseWriter, r *http.Request, tenant string) map[string]any {
+	_, v := body(w, r, 512*1024, false)
+	only(v, "guests")
+	list, ok := v["guests"].([]any)
+	if !ok || len(list) == 0 || len(list) > maxGuestBatch {
+		fail(400, "guests", fmt.Sprintf("Kirim 1–%d tamu per permintaan.", maxGuestBatch))
+	}
+	type newGuest struct{ name, phone string }
+	guests := make([]newGuest, 0, len(list))
+	for _, raw := range list {
+		g, ok := raw.(map[string]any)
+		if !ok {
+			fail(400, "guests", "Data tamu tidak valid.")
+		}
+		only(g, "name", "phone")
+		phone, exists := g["phone"]
+		if !exists || phone == nil {
+			phone = ""
+		}
+		guests = append(guests, newGuest{validName(g["name"]), validPhone(phone)})
+	}
+	ctx := r.Context()
+	a.transaction(ctx, func(q db) any {
+		for _, g := range guests {
+			token := guestCode()
+			exec(ctx, q, "INSERT INTO wedding.guests(id,name,phone,token_hash,invitation_link,tenant_id) VALUES($1,$2,$3,$4,$5,$6)", uuid(), g.name, g.phone, hash(token), a.invitationLink(token), tenant)
+		}
+		return nil
+	})
+	return map[string]any{"created": len(guests)}
+}
+
+// bulkGuests applies one action to many selected guests atomically.
+func (a *App) bulkGuests(w http.ResponseWriter, r *http.Request, tenant string) map[string]any {
+	_, v := body(w, r, 128*1024, false)
+	only(v, "ids", "action")
+	action := text(v["action"])
+	if action != "devices" && action != "activate" && action != "deactivate" && action != "delete" {
+		fail(400, "action", "Aksi tidak dikenal.")
+	}
+	list, ok := v["ids"].([]any)
+	if !ok || len(list) == 0 || len(list) > maxGuestBatch {
+		fail(400, "ids", fmt.Sprintf("Pilih 1–%d tamu.", maxGuestBatch))
+	}
+	seen := map[string]bool{}
+	ids := make([]string, 0, len(list))
+	for _, raw := range list {
+		id, ok := raw.(string)
+		if !ok || !guestIDPattern.MatchString(id) {
+			fail(400, "ids", "Daftar tamu tidak valid.")
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	ctx := r.Context()
+	a.transaction(ctx, func(q db) any {
+		found := rows(ctx, q, "SELECT id FROM wedding.guests WHERE tenant_id=$1 AND id=ANY($2::text[]) FOR UPDATE", tenant, ids)
+		if len(found) != len(ids) {
+			fail(404, "guest_not_found", "Sebagian tamu tidak ditemukan. Muat ulang daftar tamu lalu coba lagi.")
+		}
+		switch action {
+		case "delete":
+			exec(ctx, q, "DELETE FROM wedding.guests WHERE tenant_id=$1 AND id=ANY($2::text[])", tenant, ids)
+		case "activate":
+			exec(ctx, q, "UPDATE wedding.guests SET active=1 WHERE tenant_id=$1 AND id=ANY($2::text[])", tenant, ids)
+		case "deactivate", "devices":
+			// Same effect as revoke(): bump the version and drop sessions and pending challenges.
+			if action == "deactivate" {
+				exec(ctx, q, "UPDATE wedding.guests SET active=0,version=version+1 WHERE tenant_id=$1 AND id=ANY($2::text[])", tenant, ids)
+			} else {
+				exec(ctx, q, "UPDATE wedding.guests SET version=version+1 WHERE tenant_id=$1 AND id=ANY($2::text[])", tenant, ids)
+				exec(ctx, q, "DELETE FROM wedding.devices WHERE guest_id=ANY($1::text[])", ids)
+			}
+			exec(ctx, q, "DELETE FROM wedding.sessions WHERE guest_id=ANY($1::text[])", ids)
+			exec(ctx, q, "DELETE FROM wedding.challenges WHERE guest_id=ANY($1::text[])", ids)
+		}
+		return nil
+	})
+	return map[string]any{"ok": true, "count": len(ids)}
 }

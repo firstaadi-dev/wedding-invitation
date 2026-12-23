@@ -11,3 +11,14 @@ test('countdown uses the WIB target, rolls over units and stops at zero', () => 
   assert.deepEqual(countdownParts(target, target), [0, 0, 0, 0]);
   assert.deepEqual(countdownParts(target, target + 1000), [0, 0, 0, 0]);
 });
+
+test('countdown target follows the event time zone', async () => {
+  const {countdownTarget} = await import('../frontend/countdown.js');
+  const {eventTimeZone} = await import('../frontend/event.js');
+  assert.equal(countdownTarget('2027-01-09','09:00',eventTimeZone({}).offset), Date.parse('2027-01-09T02:00:00Z'));
+  assert.equal(countdownTarget('2027-01-09','09:00',eventTimeZone({timeZone:'Asia/Makassar'}).offset), Date.parse('2027-01-09T01:00:00Z'));
+  assert.equal(countdownTarget('2027-01-09','09:00',eventTimeZone({timeZone:'Asia/Jayapura'}).offset), Date.parse('2027-01-09T00:00:00Z'));
+  assert.equal(countdownTarget('2027-01-09','',eventTimeZone({timeZone:'Asia/Jayapura'}).offset), Date.parse('2027-01-08T15:00:00Z'));
+  assert.equal(eventTimeZone({timeZone:'Europe/London'}).label, 'WIB');
+  assert.ok(Number.isNaN(countdownTarget('', '09:00')));
+});

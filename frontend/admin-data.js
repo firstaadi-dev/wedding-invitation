@@ -1,17 +1,17 @@
-export async function updateSelectedGuests(ids, action, api, progress) {
+// One request per chunk, applied atomically by the server, so a large
+// selection no longer runs into the per-minute admin request limit.
+export async function updateSelectedGuests(ids, action, api, progress, size = 200) {
+  const name = action === "devices" ? "devices" : action === null ? "delete" : action ? "activate" : "deactivate";
   let done = 0;
-  for (let i = 0; i < ids.length; i += 4) {
-    const results = await Promise.allSettled(ids.slice(i, i + 4).map(id =>
-      action === "devices"
-        ? api(`/api/admin/guests/${id}/devices`, "DELETE")
-        : action === null
-        ? api(`/api/admin/guests/${id}`, "DELETE")
-        : api(`/api/admin/guests/${id}`, "PATCH", {active: action}),
-    ));
-    done += results.filter(result => result.status === "fulfilled").length;
+  for (let i = 0; i < ids.length; i += size) {
+    const chunk = ids.slice(i, i + size);
+    try {
+      await api("/api/admin/guests/bulk", "POST", {ids: chunk, action: name});
+    } catch (error) {
+      return {done, error};
+    }
+    done += chunk.length;
     progress(done);
-    const failure = results.find(result => result.status === "rejected");
-    if (failure) return {done, error: failure.reason};
   }
   return {done, error: null};
 }
