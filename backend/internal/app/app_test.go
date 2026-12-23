@@ -322,3 +322,25 @@ func TestNeutralAccessPage(t *testing.T) {
 		}
 	}
 }
+
+func TestThemeAndVerse(t *testing.T) {
+	for _, theme := range []string{"joglo", "malam", "marun", "putih"} {
+		validateSettings(map[string]any{"theme": theme})
+	}
+	for _, theme := range []any{"", "forest", 1, nil, true} {
+		rejects(t, func() { validateSettings(map[string]any{"theme": theme}) }, 400)
+	}
+	for _, mode := range []string{"quran", "hidden"} {
+		validateSettings(map[string]any{"verseMode": mode})
+	}
+	rejects(t, func() { validateSettings(map[string]any{"verseMode": "bible"}) }, 400)
+	rejects(t, func() { validateSettings(map[string]any{"verseMode": "custom", "verseText": "  "}) }, 400)
+	v := map[string]any{"verseMode": "custom", "verseText": " Kasih itu sabar,\nkasih itu murah hati. ", "verseSource": " 1 Korintus 13:4 "}
+	validateSettings(v)
+	if v["verseText"] != "Kasih itu sabar,\nkasih itu murah hati." || v["verseSource"] != "1 Korintus 13:4" {
+		t.Fatalf("verse text not trimmed: %#v", v)
+	}
+	rejects(t, func() { validateSettings(map[string]any{"verseText": strings.Repeat("a", 601)}) }, 400)
+	rejects(t, func() { validateSettings(map[string]any{"verseSource": "a\tb"}) }, 400)
+	rejects(t, func() { validateSettings(map[string]any{"verseMeaning": 5}) }, 400)
+}

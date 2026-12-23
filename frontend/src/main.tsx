@@ -92,12 +92,18 @@ const Brand = () => (
   <a className="brand" href="#tamu" aria-label="weddinvita — Tamu Undangan"><img src="/assets/weddinvita-logo.svg" alt="" width="32" height="32"/>weddinvita</a>
 );
 type EditorSection = { id: string; title: string; short: string };
+const invitationThemes = [
+  {id:"joglo",name:"Joglo Hutan",note:"Hijau hutan dan joglo, tampilan asli",swatch:"linear-gradient(135deg,#0b211b,#183d32 60%,#e3cfb0)"},
+  {id:"malam",name:"Malam Biru",note:"Biru malam dengan aksen emas",swatch:"linear-gradient(135deg,#0b1427,#1c2f57 60%,#e6cf9a)"},
+  {id:"marun",name:"Marun",note:"Merah marun dengan aksen rose gold",swatch:"linear-gradient(135deg,#22090f,#5a1f2c 60%,#eec7b0)"},
+  {id:"putih",name:"Putih Klasik",note:"Terang dan sederhana, tanpa ilustrasi",swatch:"linear-gradient(135deg,#fffaf2,#efe5d4 60%,#8a5a3c)"},
+];
 const eventSections: EditorSection[] = [
   {id:"pasangan",title:"Pasangan & keluarga",short:"Nama mempelai dan orang tua"},
   {id:"waktu",title:"Acara & waktu",short:"Tanggal, rangkaian, countdown"},
   {id:"lokasi",title:"Lokasi acara",short:"Tempat dan Google Maps"},
   {id:"hadiah",title:"Hadiah",short:"Rekening atau alamat pengiriman"},
-  {id:"tampilan",title:"Tampilan undangan",short:"Transisi dan durasi tiap bagian"},
+  {id:"tampilan",title:"Tampilan undangan",short:"Tema, ayat atau kutipan, transisi"},
   {id:"akses",title:"Akses undangan",short:"Pengaturan limit akses"},
 ];
 const messageSections: EditorSection[] = [
@@ -2641,7 +2647,54 @@ function SettingsForm({
             </section>
               </section>
               <section className="event-part" id="event-part-tampilan" data-settings-part="tampilan" hidden={part!=="tampilan"}>
-                <header className="event-part-heading"><h2 tabIndex={-1}>Tampilan undangan</h2><p>Pilih transisi dan durasi kemunculan tiap bagian saat tamu menggulir undangan.</p></header>
+                <header className="event-part-heading"><h2 tabIndex={-1}>Tampilan undangan</h2><p>Pilih tema, ayat atau kutipan, serta transisi tiap bagian saat tamu menggulir undangan.</p></header>
+                <section className="panel theme-panel">
+                  <h3>Tema</h3>
+                  <div className="theme-options" role="radiogroup" aria-label="Tema undangan">
+                    {invitationThemes.map((theme) => (
+                      <label key={theme.id} className={`theme-option${(values.theme || "joglo") === theme.id ? " is-selected" : ""}`}>
+                        <input type="radio" name="theme" value={theme.id} checked={(values.theme || "joglo") === theme.id} onChange={() => { setValues({ ...values, theme: theme.id }); setDirty(true); }} />
+                        <span className="theme-swatch" style={{ background: theme.swatch }} aria-hidden="true" />
+                        <strong>{theme.name}</strong>
+                        <small>{theme.note}</small>
+                      </label>
+                    ))}
+                  </div>
+                </section>
+                <section className="panel verse-panel">
+                  <h3>Ayat atau kutipan</h3>
+                  <label>
+                    Isi bagian pembuka
+                    <select name="verseMode" value={values.verseMode || "quran"} onChange={(e) => { setValues({ ...values, verseMode: e.target.value }); setDirty(true); }}>
+                      <option value="quran">QS. Ar-Rum 30:21 (bawaan)</option>
+                      <option value="custom">Tulis ayat atau kutipan sendiri</option>
+                      <option value="hidden">Sembunyikan bagian ini</option>
+                    </select>
+                  </label>
+                  {values.verseMode === "custom" ? (
+                    <>
+                      <label>
+                        Teks asli (opsional)
+                        <textarea name="verseOriginal" rows={2} maxLength={600} value={values.verseOriginal || ""} placeholder="Misalnya teks Arab, Ibrani, atau bahasa daerah" onChange={(e) => { setValues({ ...values, verseOriginal: e.target.value }); setDirty(true); }} />
+                      </label>
+                      <label>
+                        Teks kutipan
+                        <textarea name="verseText" rows={4} maxLength={600} required value={values.verseText || ""} placeholder="Tulis ayat, doa, atau kutipan yang ingin ditampilkan" onChange={(e) => { setValues({ ...values, verseText: e.target.value }); setDirty(true); }} />
+                      </label>
+                      <label>
+                        Sumber (opsional)
+                        <input name="verseSource" maxLength={120} value={values.verseSource || ""} placeholder="Misalnya nama kitab dan ayat, atau nama penulis" onChange={(e) => { setValues({ ...values, verseSource: e.target.value }); setDirty(true); }} />
+                      </label>
+                      <label>
+                        Makna atau terjemahan (opsional)
+                        <textarea name="verseMeaning" rows={3} maxLength={600} value={values.verseMeaning || ""} onChange={(e) => { setValues({ ...values, verseMeaning: e.target.value }); setDirty(true); }} />
+                      </label>
+                      <p className="help">Pastikan teks terjemahan yang dipakai boleh dikutip. Baris baru tetap tampil seperti yang ditulis.</p>
+                    </>
+                  ) : (
+                    <p className="help">{values.verseMode === "hidden" ? "Undangan langsung berlanjut dari sampul ke bagian mempelai." : "Menampilkan QS. Ar-Rum 30:21 dalam bahasa Arab beserta maknanya."}</p>
+                  )}
+                </section>
                 <section className="panel">
                   <label>
                     Efek fade-in

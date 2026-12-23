@@ -146,7 +146,7 @@ func validMap(v any) bool {
 	return err == nil && u.Scheme == "https" && u.Host == "www.google.com" && u.User == nil && strings.HasPrefix(u.Path, "/maps/embed")
 }
 func validateSettings(v map[string]any) {
-	only(v, "partnerOneName", "partnerTwoName", "partnerOneFather", "partnerOneMother", "partnerTwoFather", "partnerTwoMother", "giftEnabled", "giftDisplay", "giftAccounts", "ceremonyTitle", "receptionTitle", "ceremonyTime", "receptionTime", "countdownTime", "countdownDate", "eventDate", "ceremonyDate", "receptionDate", "venueName", "ceremonyVenue", "receptionVenue", "mapEmbedUrl", "whatsappTemplate", "linkPreviewTitle", "linkPreviewDescription", "deviceLimitEnabled", "deviceLimit", "galleryLayout", "fadeInMode", "fadeInSections", "hostWhatsapp", "timeZone", "linkPreviewMode")
+	only(v, "partnerOneName", "partnerTwoName", "partnerOneFather", "partnerOneMother", "partnerTwoFather", "partnerTwoMother", "giftEnabled", "giftDisplay", "giftAccounts", "ceremonyTitle", "receptionTitle", "ceremonyTime", "receptionTime", "countdownTime", "countdownDate", "eventDate", "ceremonyDate", "receptionDate", "venueName", "ceremonyVenue", "receptionVenue", "mapEmbedUrl", "whatsappTemplate", "linkPreviewTitle", "linkPreviewDescription", "deviceLimitEnabled", "deviceLimit", "galleryLayout", "fadeInMode", "fadeInSections", "hostWhatsapp", "timeZone", "linkPreviewMode", "theme", "verseMode", "verseOriginal", "verseText", "verseSource", "verseMeaning")
 	if raw, exists := v["fadeInMode"]; exists && raw != "disabled" && raw != "once" && raw != "repeat" {
 		fail(400, "fade_in_mode", "Pilih efek fade-in yang valid.")
 	}
@@ -174,6 +174,27 @@ func validateSettings(v map[string]any) {
 					fail(400, "fade_in_sections", "Durasi fade-in harus 0,1–10 detik.")
 				}
 			}
+		}
+	}
+	if raw, exists := v["theme"]; exists && raw != "joglo" && raw != "malam" && raw != "marun" && raw != "putih" {
+		fail(400, "theme", "Pilih tema undangan yang tersedia.")
+	}
+	if raw, exists := v["verseMode"]; exists && raw != "quran" && raw != "custom" && raw != "hidden" {
+		fail(400, "verse_mode", "Pilih ayat bawaan, kutipan sendiri, atau sembunyikan.")
+	}
+	// Multi-line text is allowed in the quote; other control characters are not.
+	for key, max := range map[string]int{"verseOriginal": 600, "verseText": 600, "verseSource": 120, "verseMeaning": 600} {
+		if raw, exists := v[key]; exists {
+			s, ok := raw.(string)
+			if !ok || length(strings.TrimSpace(s)) > max || match(`[\x00-\x09\x0b-\x1f]`, s) {
+				fail(400, "verse", fmt.Sprintf("Teks kutipan maksimal %d karakter.", max))
+			}
+			v[key] = strings.TrimSpace(s)
+		}
+	}
+	if v["verseMode"] == "custom" {
+		if text, _ := v["verseText"].(string); text == "" {
+			fail(400, "verse", "Isi teks kutipan, atau pilih ayat bawaan.")
 		}
 	}
 	if raw, exists := v["linkPreviewMode"]; exists && raw != "full" && raw != "private" {

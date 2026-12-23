@@ -38,3 +38,9 @@ test('brand icons survive the build at crawlable stable URLs on every entry',asy
  const robots=await readFile('frontend/dist/robots.txt','utf8');
  assert.ok(robots.includes('Allow: /assets/'));
 });
+test('invitation CSS keeps its imported sheets and self-hosted fonts',async()=>{
+ // @import is ignored after other rules, so the shared frames, effects and themes must stay inlined.
+ const css=await readFile('frontend/dist/assets/invitation.css','utf8');
+ for(const marker of ['invitation-gallery-frame','transition-foliage','data-theme','Cormorant Garamond'])assert.ok(css.includes(marker),marker);
+ assert.ok(!css.includes('@import'));assert.ok(!css.includes('fonts.googleapis.com'));
+});

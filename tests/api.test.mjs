@@ -857,6 +857,14 @@ test('Neon-backed CMS and guest access end to end',async t => {
       assert.ok(privatePage.includes('<meta name="invitation-path"'));
       assert.equal(privatePage.includes('Nara'),false);assert.equal(privatePage.includes('og:image'),false);
       await adminRequest('/api/admin/content',{method:'PUT',data:{linkPreviewMode:'full'}});
+      assert.equal((await adminRequest('/api/admin/content',{method:'PUT',data:{theme:'neon'}})).response.status,400);
+      assert.equal((await adminRequest('/api/admin/content',{method:'PUT',data:{verseMode:'custom',verseText:''}})).response.status,400);
+      const themed = await adminRequest('/api/admin/content',{method:'PUT',data:{theme:'putih',verseMode:'custom',verseText:'Kasih itu sabar.',verseSource:'Kutipan'}});
+      assert.equal(themed.response.status,200);assert.equal(themed.value.settings.verseText,'Kasih itu sabar.');
+      assert.ok((await request('/',{jar})).value.includes('<html lang="id" data-theme="putih">'));
+      const guestView = (await request('/api/invitation',{jar})).value.settings;
+      assert.equal(guestView.theme,'putih');assert.equal(guestView.verseSource,'Kutipan');
+      await adminRequest('/api/admin/content',{method:'PUT',data:{theme:'joglo',verseMode:'quran'}});
       assert.ok((await request('/u/'+code)).value.includes('<h1>Nara <em>&</em> Dimas</h1>'));
       assert.equal(created.value.guest.sentAt,null);
       assert.equal((await adminRequest(`/api/admin/guests/${id}/sent`,{method:'PATCH',data:{sent:'yes'}})).response.status,400);

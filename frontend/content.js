@@ -70,6 +70,8 @@ async function load() {
   times[0].textContent = settings.ceremonyTime || 'Waktu akan diinformasikan';
   times[1].textContent = settings.receptionTime || 'Waktu akan diinformasikan';
   startCountdown(settings.countdownTime || '00:00', schedule.countdownDate, eventTimeZone(settings).offset);
+  applyTheme(settings.theme);
+  applyVerse(settings);
   const couple = `${partners[0]} & ${partners[1]}`;
   document.querySelectorAll('.event-paper').forEach((paper,i) => {
     const first = i === 0;
@@ -141,6 +143,25 @@ async function load() {
 }
 // Gallery thumbnails ask the server for a small copy; other sources stay as they are.
 const thumbnail = src => src.startsWith('/media/') ? `${src}?size=thumb` : src;
+const themes = ['joglo','malam','marun','putih'];
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = themes.includes(theme) ? theme : 'joglo';
+}
+// The Quran verse is the default; couples can write their own quote or hide the section.
+function applyVerse(settings) {
+  const mode = settings.verseMode || 'quran';
+  document.querySelector('.verse-scene').hidden = mode === 'hidden';
+  if (mode !== 'custom') return;
+  const original = document.querySelector('#verse-original');
+  original.hidden = !settings.verseOriginal;
+  if (settings.verseOriginal) {original.textContent = settings.verseOriginal;original.setAttribute('dir','auto');original.setAttribute('lang','');}
+  const text = document.querySelector('#verse-text');text.textContent = settings.verseText || '';text.hidden = !settings.verseText;
+  document.querySelector('#verse-eyebrow').hidden = true;
+  document.querySelector('#verse-link').hidden = true;
+  const source = document.querySelector('#verse-source');source.textContent = settings.verseSource || '';source.hidden = !settings.verseSource;
+  const meaning = document.querySelector('#verse-meaning');meaning.textContent = settings.verseMeaning || '';meaning.hidden = !settings.verseMeaning;
+  const label = document.querySelector('#verse-meaning-label');label.textContent = 'Makna';label.hidden = !settings.verseMeaning;
+}
 function actionLink(text,href,newTab = true) {
   const link = document.createElement('a');link.className = 'event-action';link.href = href;link.textContent = text;
   if (newTab) {link.target = '_blank';link.rel = 'noopener noreferrer';}

@@ -57,6 +57,8 @@ Menekan **Buka WhatsApp** menandai tamu sebagai terkirim; filter status **Belum 
 
 Di undangan, tiap acara punya tombol **Simpan ke Google Calendar** dan **Kalender lain (.ics)** yang memakai tanggal, jam yang diketik di CMS, dan zona waktu acara (tanpa jam menjadi acara sehari penuh; tanpa jam selesai dianggap dua jam). Bagian lokasi punya tombol petunjuk arah Google Maps dan Waze berdasarkan nama tempat. Setelah tamu menyimpan konfirmasi, formulir diringkas menjadi kartu dengan tombol **Ubah konfirmasi**. Gambar QRIS opsional diunggah di Detail Acara → Hadiah dan tampil di bagian tanda kasih. Ponsel dengan memori 2 GB atau kurang dan mode hemat data tidak memakai efek parallax dan 3D saat menggulir. Halaman akses mengingatkan tamu untuk membuka tautan dari browser yang sama.
 
+Di Detail Acara → Tampilan undangan, pasangan memilih tema (**Joglo Hutan** bawaan, **Malam Biru**, **Marun**, atau **Putih Klasik** yang terang tanpa ilustrasi) dan isi bagian pembuka: QS. Ar-Rum 30:21 bawaan, ayat atau kutipan sendiri (teks asli opsional, teks, sumber, dan makna), atau disembunyikan. Tema dipasang di server pada `<html data-theme>` agar warna tidak berkedip saat halaman dimuat.
+
 Tampilan galeri dapat dipilih di **Foto & Lagu → Galeri undangan**. Mode bawaan **8 foto** menampilkan foto besar, penanda posisi, dan thumbnail 4 × 2 tanpa kolase. Mode **9 foto** memakai tampilan sebelumnya: foto besar, thumbnail geser, dan kolase. Mengganti mode tidak menghapus foto; mode 8 hanya menampilkan slot Foto 1–8 di CMS dan undangan, sementara Foto 9 tetap tersimpan.
 
 ## Sumbangan, konfirmasi & ucapan

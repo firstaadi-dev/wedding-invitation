@@ -55,7 +55,7 @@ test('music tries autoplay, opening button, music button, and first scroll while
         addEventListener(event, callback, options) {windowListeners.set(event, {callback, options});},
         removeEventListener(event) {windowListeners.delete(event);},
       },
-      document: {querySelector:node, querySelectorAll:selector => [node(selector+'one'), node(selector+'two')], createElement:node},
+      document: {documentElement:{dataset:{}}, querySelector:node, querySelectorAll:selector => [node(selector+'one'), node(selector+'two')], createElement:node},
       location: {pathname:'/preview'}, URLSearchParams,
       fetch: url => url.startsWith('/api/invitation') ? new Promise(resolve => {release = resolve;}) : Promise.resolve({ok:true, json:async () => ({wishes:[]})}),
       Audio: class {

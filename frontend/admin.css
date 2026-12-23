@@ -2316,3 +2316,45 @@ dialog form > label {
     margin: 0 0 0 8px;
   }
 }
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.theme-option {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid #e2e8e2;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.theme-option.is-selected {
+  border-color: var(--forest);
+  box-shadow: 0 0 0 2px var(--forest);
+}
+.theme-option input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  cursor: pointer;
+}
+.theme-option:focus-within {
+  outline: 3px solid #79baac;
+  outline-offset: 2px;
+}
+.theme-swatch {
+  display: block;
+  height: 56px;
+  border-radius: 6px;
+  border: 1px solid #0000001a;
+}
+.theme-option small {
+  color: var(--muted);
+  line-height: 1.4;
+}
+.verse-panel textarea {
+  width: 100%;
+}

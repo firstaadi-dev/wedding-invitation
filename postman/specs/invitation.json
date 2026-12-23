@@ -4105,6 +4105,20 @@
             "maxLength": 4000,
             "description": "Global WhatsApp message. Supports {nama}, {link}, {tanggal}, {tempat}, {jam_acara_1}, {jam_acara_2}; {link} is required. Values follow event settings. The default message has no fixed couple signature. Admin-only."
           },
+          "theme": {
+            "type": "string",
+            "enum": ["joglo", "malam", "marun", "putih"],
+            "description": "Invitation look. joglo is the original forest design; malam and marun recolor it; putih is a light page without artwork. Set on <html data-theme> at render time. Unset means joglo."
+          },
+          "verseMode": {
+            "type": "string",
+            "enum": ["quran", "custom", "hidden"],
+            "description": "quran shows QS. Ar-Rum 30:21 (default), custom shows verseOriginal, verseText, verseSource and verseMeaning, hidden removes the section. custom requires a non-empty verseText in the same request."
+          },
+          "verseOriginal": {"type": "string", "maxLength": 600, "description": "Optional original-language text, shown with dir=auto."},
+          "verseText": {"type": "string", "maxLength": 600, "description": "Quote text; line breaks are kept."},
+          "verseSource": {"type": "string", "maxLength": 120},
+          "verseMeaning": {"type": "string", "maxLength": 600, "description": "Optional meaning or translation, shown under the label Makna."},
           "linkPreviewMode": {
             "type": "string",
             "enum": ["full", "private"],

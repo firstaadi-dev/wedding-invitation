@@ -161,11 +161,17 @@ func (a *App) html(w http.ResponseWriter, r *http.Request) {
 <meta property="og:image:alt" content="%s">`, escapeHTML(a.Config.Origin), id, title)
 	}
 	html := renderEventTemplate(string(file), eventDate, settings)
+	// Set the theme on first paint so the page does not flash the default colors.
+	if theme := text(settings["theme"]); filename == "index.html" && invitationThemes[theme] {
+		html = strings.Replace(html, `<html lang="id">`, `<html lang="id" data-theme="`+theme+`">`, 1)
+	}
 	if private && filename == "access.html" {
 		html = neutralBody(string(file))
 	}
 	writeHTML(w, r, titlePattern.ReplaceAllStringFunc(html, func(string) string { return metadata }))
 }
+
+var invitationThemes = map[string]bool{"joglo": true, "malam": true, "marun": true, "putih": true}
 
 var (
 	legacyRoute        = regexp.MustCompile(`^/i/([a-z0-9]+(?:-[a-z0-9]+)*)$`)
