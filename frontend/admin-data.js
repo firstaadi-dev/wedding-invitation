@@ -36,6 +36,7 @@ export function guestSummary(guests) {
     ).length,
     unsure: active.filter((guest) => guest.response?.attendance === "unsure")
       .length,
+    unsent: active.filter((guest) => !guest.sentAt).length,
   };
 }
 export function findGuests(guests, query) {
@@ -67,7 +68,10 @@ export function queryGuests(
   return findGuests(guests, query)
     .filter(
       (guest) =>
-        (status === "all" || Boolean(guest.active) === (status === "active")) &&
+        (status === "all" ||
+          (status === "sent" || status === "unsent"
+            ? Boolean(guest.sentAt) === (status === "sent")
+            : Boolean(guest.active) === (status === "active"))) &&
         (attendance === "all" ||
           (guest.response?.attendance || "pending") === attendance) &&
         (devices === "all" ||

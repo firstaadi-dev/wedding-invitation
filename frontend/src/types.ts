@@ -8,17 +8,20 @@ export type Attendance = "attending" | "not_attending" | "unsure";
 export type Guest = {
   id: string;
   name: string;
+  displayName: string;
   phone: string;
   link: string | null;
   active: 0 | 1;
   createdAt: number;
   deviceCount: number;
+  sentAt?: number | null;
   deviceLimit: number | null;
   unlimited: boolean;
   response: null | {
     attendance: Attendance;
     guestCount: number;
     message: string;
+    hidden: boolean;
     updatedAt: string;
   };
 };

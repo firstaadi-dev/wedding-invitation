@@ -1,0 +1,48 @@
+/* Invitation themes. "joglo" is the original look and needs no rules here.
+   Dark themes recolor the same artwork with a hue filter; "putih" drops the artwork for a light page. */
+
+/* Malam: navy and gold */
+[data-theme="malam"] {
+  --forest:#1c2f57;
+  --forest-dark:#0b1427;
+  --burgundy:#8a6a2f;
+}
+[data-theme="malam"] :is(.forest-backdrop,.entrance-picture) {filter:hue-rotate(100deg) saturate(.65) brightness(.85);}
+[data-theme="malam"] .trees {filter:hue-rotate(100deg) saturate(.6) brightness(.8) drop-shadow(15px 14px 22px #020812a1);}
+[data-theme="malam"] .entrance-shade {filter:hue-rotate(100deg);}
+[data-theme="malam"] .photo-placeholder {background:radial-gradient(ellipse at 50% 30%,#4d5f86,#1c2a47);border-color:#5c6a88;}
+[data-theme="malam"] :is(h1 em,.scene-copy>.eyebrow,.couple-ampersand,.verse-source,.countdown>p,.countdown-units span,.gallery-position) {color:#e6cf9a;}
+[data-theme="malam"] .music-status {background:#13213ff0;}
+
+/* Marun: deep maroon and rose gold */
+[data-theme="marun"] {
+  --forest:#5a1f2c;
+  --forest-dark:#22090f;
+  --burgundy:#7a2638;
+}
+[data-theme="marun"] :is(.forest-backdrop,.entrance-picture) {filter:hue-rotate(-135deg) saturate(.7) brightness(.85);}
+[data-theme="marun"] .trees {filter:hue-rotate(-135deg) saturate(.65) brightness(.8) drop-shadow(15px 14px 22px #120306a1);}
+[data-theme="marun"] .entrance-shade {filter:hue-rotate(-135deg);}
+[data-theme="marun"] .photo-placeholder {background:radial-gradient(ellipse at 50% 30%,#8a5560,#3d1620);border-color:#7d5560;}
+[data-theme="marun"] :is(h1 em,.scene-copy>.eyebrow,.couple-ampersand,.verse-source,.countdown>p,.countdown-units span,.gallery-position) {color:#eec7b0;}
+[data-theme="marun"] .music-status {background:#3a121bf0;}
+
+/* Putih: light, minimal, no artwork */
+[data-theme="putih"] {
+  --forest:#3f5b4c;
+  --forest-dark:#f6f1e8;
+}
+[data-theme="putih"] body {color:var(--ink);}
+[data-theme="putih"] :is(.forest-backdrop,.trees) {display:none;}
+[data-theme="putih"] .entrance-picture {background:radial-gradient(ellipse at 50% 40%,#fffaf2,#efe5d4);}
+[data-theme="putih"] :is(.entrance-shade,.entrance-mist) {display:none;}
+[data-theme="putih"] .cover-copy {text-shadow:none;}
+[data-theme="putih"] :is(h1 em,.scene-copy>.eyebrow,.couple-ampersand,.leaf-mark,.verse-source,.countdown>p,.countdown-units span,.gallery-position) {color:#8a5a3c;}
+[data-theme="putih"] :is(.introduction,.closing-line) {color:#4d4035;}
+[data-theme="putih"] .arabic {color:var(--ink);}
+[data-theme="putih"] .verse-source {border-bottom-color:#8a5a3c70;}
+[data-theme="putih"] .countdown-units>div+div {border-left-color:#8a5a3c45;}
+[data-theme="putih"] :is(.event-paper,.location-paper,.guest-paper,.wish-card) {box-shadow:0 12px 32px #3b2a1a1f;}
+[data-theme="putih"] :is(button,a,.gift-details summary,.gallery-featured):focus-visible {outline-color:var(--burgundy);}
+[data-theme="putih"] .gallery-thumbnails button[aria-pressed="true"] {outline-color:#8a5a3c;}
+[data-theme="putih"] .music-status {background:#3f5b4cf0;}

@@ -13,6 +13,9 @@ import (
 
 const maxAudioBytes = 25 * 1024 * 1024
 
+// maxKeptMP3Bytes is about 5 minutes at 128 kbps.
+const maxKeptMP3Bytes = 6 * 1024 * 1024
+
 func processAudio(ctx context.Context, data []byte, mime string) []byte {
 	if len(data) > maxAudioBytes {
 		fail(413, "body_too_large", "Audio maksimal 25 MB.")
@@ -25,7 +28,11 @@ func processAudio(ctx context.Context, data []byte, mime string) []byte {
 		if !validMP3(data) {
 			invalid()
 		}
-		return data
+		// Small MP3s are kept as uploaded. Large ones are re-encoded at 128 kbps, since
+		// guests download the song on mobile data.
+		if len(data) <= maxKeptMP3Bytes {
+			return data
+		}
 	case "audio/mp4", "audio/x-m4a", "audio/aac", "audio/x-aac", "audio/wav", "audio/x-wav", "audio/wave", "audio/ogg", "audio/opus", "audio/flac", "audio/x-flac", "audio/webm":
 	default:
 		invalid()

@@ -9,6 +9,7 @@ test('crop frames follow the current invitation theme and message dimensions', (
   }
   for (let i=1;i<=9;i++) assert.deepEqual(photoFrame(`gallery${i}`), {kind:'gallery',ratio:4/5});
   assert.deepEqual(photoFrame('preview'), {kind:'message',ratio:1200/630});
+  assert.deepEqual(photoFrame('qris'), {kind:'qris',ratio:1});
 });
 
 test('original ratio preserves the whole image without zoom', async () => {

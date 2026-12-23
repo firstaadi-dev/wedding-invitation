@@ -37,7 +37,7 @@ func eventDateLabel(value string) string {
 func (a *App) html(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	filename, tenant := "", ""
-	legacy := regexp.MustCompile(`^/i/([a-z0-9]+(?:-[a-z0-9]+)*)$`).FindStringSubmatch(path)
+	legacy := legacyRoute.FindStringSubmatch(path)
 	if legacy != nil {
 		t := row(r.Context(), a.Pool, "SELECT public_id::text AS public_id FROM wedding.tenants WHERE slug=$1", legacy[1])
 		if t == nil {
@@ -50,7 +50,7 @@ func (a *App) html(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, target, http.StatusFound)
 		return
 	}
-	landing := regexp.MustCompile(`^/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$`).FindStringSubmatch(path)
+	landing := landingRoute.FindStringSubmatch(path)
 	coded := strings.HasPrefix(path, "/u/")
 	if coded {
 		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
@@ -129,6 +129,12 @@ func (a *App) html(w http.ResponseWriter, r *http.Request) {
 	if description == "" {
 		description = eventDateLabel(eventDate) + " · " + venue + "."
 	}
+	// A private preview shows nobody's names, date, venue or photo before the device check,
+	// so a forwarded link reveals nothing about the wedding.
+	private := text(settings["linkPreviewMode"]) == "private"
+	if private {
+		title, description = "Undangan untuk Anda", "Buka tautan ini untuk melihat undangan pribadi Anda."
+	}
 	title, description = escapeHTML(title), escapeHTML(description)
 	metadata := fmt.Sprintf(`<title>%s</title>
 <meta name="description" content="%s">
@@ -146,7 +152,7 @@ func (a *App) html(w http.ResponseWriter, r *http.Request) {
 <meta name="host-whatsapp" content="%s">`, phone)
 		}
 	}
-	if id := text(s["previewId"]); id != "" {
+	if id := text(s["previewId"]); id != "" && !private {
 		metadata += fmt.Sprintf(`
 <meta property="og:image" content="%s/preview-image/%s">
 <meta property="og:image:type" content="image/jpeg">
@@ -155,10 +161,21 @@ func (a *App) html(w http.ResponseWriter, r *http.Request) {
 <meta property="og:image:alt" content="%s">`, escapeHTML(a.Config.Origin), id, title)
 	}
 	html := renderEventTemplate(string(file), eventDate, settings)
+	// Set the theme on first paint so the page does not flash the default colors.
+	if theme := text(settings["theme"]); filename == "index.html" && invitationThemes[theme] {
+		html = strings.Replace(html, `<html lang="id">`, `<html lang="id" data-theme="`+theme+`">`, 1)
+	}
+	if private && filename == "access.html" {
+		html = neutralBody(string(file))
+	}
 	writeHTML(w, r, titlePattern.ReplaceAllStringFunc(html, func(string) string { return metadata }))
 }
 
+var invitationThemes = map[string]bool{"joglo": true, "malam": true, "marun": true, "putih": true}
+
 var (
+	legacyRoute        = regexp.MustCompile(`^/i/([a-z0-9]+(?:-[a-z0-9]+)*)$`)
+	landingRoute       = regexp.MustCompile(`^/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$`)
 	hostPhonePattern   = regexp.MustCompile(`^[1-9][0-9]{7,14}$`)
 	titlePattern       = regexp.MustCompile(`<title>.*?</title>`)
 	partnerHeading     = regexp.MustCompile(`(?s)<h1>\s*\{\{PARTNER_ONE\}\}.*?\{\{PARTNER_TWO\}\}\s*</h1>`)
@@ -168,13 +185,18 @@ var (
 // neutralAccessPage renders the access page for a visitor who brought no link or
 // session: no couple names, date, venue or preview image of any tenant.
 func neutralAccessPage(template string) string {
-	page := partnerHeading.ReplaceAllString(template, "<h1>Undangan Pernikahan</h1>")
-	page = eventDateParagraph.ReplaceAllString(page, "")
-	page = strings.NewReplacer("{{PARTNER_ONE}}", "", "{{PARTNER_TWO}}", "", "{{EVENT_DATE}}", "").Replace(page)
+	page := neutralBody(template)
 	metadata := `<title>Undangan Pernikahan</title>
 <meta name="description" content="Buka tautan undangan pribadi yang Anda terima.">
 <meta name="robots" content="noindex, nofollow">`
 	return titlePattern.ReplaceAllStringFunc(page, func(string) string { return metadata })
+}
+
+// neutralBody fills the access page without the couple's names or the event date.
+func neutralBody(template string) string {
+	page := partnerHeading.ReplaceAllString(template, "<h1>Undangan Pernikahan</h1>")
+	page = eventDateParagraph.ReplaceAllString(page, "")
+	return strings.NewReplacer("{{PARTNER_ONE}}", "", "{{PARTNER_TWO}}", "", "{{EVENT_DATE}}", "").Replace(page)
 }
 func writeHTML(w http.ResponseWriter, r *http.Request, page string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

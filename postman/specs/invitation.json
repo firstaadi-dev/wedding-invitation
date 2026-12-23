@@ -1397,6 +1397,226 @@
         }
       ]
     },
+    "/api/admin/guests/{id}/wish": {
+      "patch": {
+        "operationId": "setWishHidden",
+        "summary": "Hide or show a guest's wish on the public wishes wall",
+        "description": "The wish stays stored and visible to the guest and admin. 404 when the guest has no response. Scoped to the authenticated tenant.",
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Token returned by admin session/login, matching HttpOnly cookie session."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "hidden"
+                ],
+                "properties": {
+                  "hidden": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated guest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden / configured device limit / verification rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or revoked resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
+      }
+    },
+    "/api/admin/guests/{id}/sent": {
+      "patch": {
+        "operationId": "setGuestSent",
+        "summary": "Mark a guest's invitation as sent or not sent",
+        "description": "The CMS marks a guest as sent when it opens WhatsApp for them; sent false clears it. Creating a new link clears it too. Scoped to the authenticated tenant.",
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Token returned by admin session/login, matching HttpOnly cookie session."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "sent"
+                ],
+                "properties": {
+                  "sent": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated guest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden / configured device limit / verification rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
+      }
+    },
     "/api/admin/guests/{id}/link": {
       "post": {
         "operationId": "reissueLink",
@@ -1974,7 +2194,7 @@
       "put": {
         "operationId": "uploadMedia",
         "summary": "Upload or replace a photo or background audio",
-        "description": "Raw binary body, no multipart. Photos up to 12 MiB, decoded/re-encoded by libvips. RGB, grayscale and transparent photos are supported; preview transparency is composited over the invitation background. Audio up to 25 MiB: MP3 (including consecutive leading ID3v2 tags), M4A/MP4 audio, AAC, WAV, OGG/Opus, FLAC and WebM audio. MP3 is validated and preserved; other audio is decoded and converted to MP3 for browser playback. Converted output must also fit 25 MiB. Malformed audio returns 415, oversized input/output 413 and a processing timeout 503. Failed uploads preserve existing media. The preview slot creates a public 1200\u00d7630 JPEG; other media remains session-protected. All resources are scoped to the authenticated tenant.",
+        "description": "Raw binary body, no multipart. Photos up to 12 MiB, decoded/re-encoded by libvips. RGB, grayscale and transparent photos are supported; preview transparency is composited over the invitation background. Audio up to 25 MiB: MP3 (including consecutive leading ID3v2 tags), M4A/MP4 audio, AAC, WAV, OGG/Opus, FLAC and WebM audio. MP3 is validated and preserved up to 6 MiB, larger MP3 is re-encoded at 128 kbps; other audio is decoded and converted to MP3 for browser playback. Converted output must also fit 25 MiB. Malformed audio returns 415, oversized input/output 413 and a processing timeout 503. Failed uploads preserve existing media. The preview slot creates a public 1200\u00d7630 JPEG; other media remains session-protected. All resources are scoped to the authenticated tenant.",
         "tags": [
           "Admin"
         ],
@@ -2105,7 +2325,8 @@
                 "gallery8",
                 "gallery9",
                 "music",
-                "preview"
+                "preview",
+                "qris"
               ]
             }
           },
@@ -2349,7 +2570,8 @@
                 "gallery8",
                 "gallery9",
                 "music",
-                "preview"
+                "preview",
+                "qris"
               ]
             }
           },
@@ -2814,7 +3036,7 @@
       "get": {
         "operationId": "getPreviewImage",
         "summary": "Read public link preview thumbnail",
-        "description": "No authentication required. Only the preview slot is readable here. Replacement changes its ID and revokes the old URL. Supports a single byte Range.",
+        "description": "No authentication required. Only the preview slot is readable here. Replacement changes its ID and revokes the old URL. Supports a single byte Range. Sent with Cache-Control public, max-age=86400 and an ETag (If-None-Match returns 304).",
         "tags": [
           "Guest"
         ],
@@ -2870,7 +3092,7 @@
       "head": {
         "operationId": "headPreviewImage",
         "summary": "Read public thumbnail headers",
-        "description": "No authentication required. Only the preview slot is readable here. Replacement changes its ID and revokes the old URL. Supports a single byte Range.",
+        "description": "No authentication required. Only the preview slot is readable here. Replacement changes its ID and revokes the old URL. Supports a single byte Range. Sent with Cache-Control public, max-age=86400 and an ETag (If-None-Match returns 304).",
         "tags": [
           "Guest"
         ],
@@ -3443,6 +3665,11 @@
           "name": {
             "type": "string"
           },
+          "displayName": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Optional name shown to the guest, on the wishes wall and for {nama}. Empty uses name. Settable on create and PATCH."
+          },
           "active": {
             "type": "integer",
             "enum": [
@@ -3454,6 +3681,10 @@
             "type": "integer",
             "minimum": 0,
             "description": "Distinct verified browsers, including those admitted while limits are disabled. Never cleared by limit settings."
+          },
+          "sentAt": {
+            "type": ["number","null"],
+            "description": "Milliseconds since epoch when the CMS last opened WhatsApp for this guest, or null if not sent."
           },
           "createdAt": {
             "type": "integer"
@@ -3488,7 +3719,11 @@
               "message": {
                 "type": "string",
                 "maxLength": 1000,
-                "description": "Trimmed plain text. Empty removes the wish. Visible to other invited guests."
+                "description": "Trimmed plain text. Empty removes the wish. Visible to other invited guests unless hidden."
+              },
+              "hidden": {
+                "type": "boolean",
+                "description": "Set by PATCH /api/admin/guests/{id}/wish. A hidden wish stays stored but is left out of GET /api/wishes, also after the guest edits it."
               },
               "updatedAt": {
                 "type": "string",
@@ -3869,6 +4104,25 @@
             "minLength": 1,
             "maxLength": 4000,
             "description": "Global WhatsApp message. Supports {nama}, {link}, {tanggal}, {tempat}, {jam_acara_1}, {jam_acara_2}; {link} is required. Values follow event settings. The default message has no fixed couple signature. Admin-only."
+          },
+          "theme": {
+            "type": "string",
+            "enum": ["joglo", "malam", "marun", "putih"],
+            "description": "Invitation look. joglo is the original forest design; malam and marun recolor it; putih is a light page without artwork. Set on <html data-theme> at render time. Unset means joglo."
+          },
+          "verseMode": {
+            "type": "string",
+            "enum": ["quran", "custom", "hidden"],
+            "description": "quran shows QS. Ar-Rum 30:21 (default), custom shows verseOriginal, verseText, verseSource and verseMeaning, hidden removes the section. custom requires a non-empty verseText in the same request."
+          },
+          "verseOriginal": {"type": "string", "maxLength": 600, "description": "Optional original-language text, shown with dir=auto."},
+          "verseText": {"type": "string", "maxLength": 600, "description": "Quote text; line breaks are kept."},
+          "verseSource": {"type": "string", "maxLength": 120},
+          "verseMeaning": {"type": "string", "maxLength": 600, "description": "Optional meaning or translation, shown under the label Makna."},
+          "linkPreviewMode": {
+            "type": "string",
+            "enum": ["full", "private"],
+            "description": "private replaces the guest-link page title, description and access page with a generic \"Undangan untuk Anda\" and drops og:image, so a forwarded link reveals no names, date or venue. Unset means full."
           },
           "linkPreviewTitle": {
             "type": "string",

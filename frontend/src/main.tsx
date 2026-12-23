@@ -18,7 +18,7 @@ import {
 } from "../whatsapp.js";
 import { guestSummary, queryGuests, mediaType, updateSelectedGuests } from "../admin-data.js";
 import { cropRectangle, cropPhoto, photoFrame } from "../image-crop.js";
-import { importRows, saveImportedGuests } from "../guest-import.js";
+import { importRows, saveImportedGuests, findDuplicates } from "../guest-import.js";
 import { defaultEventDate, defaultVenueName, eventDateLabels, eventTimeZone, eventTimeZones } from "../event.js";
 import { fadeInSections, fadeInAnimations, playFadeIn } from "../fade-in.js";
 import type {
@@ -92,12 +92,18 @@ const Brand = () => (
   <a className="brand" href="#tamu" aria-label="weddinvita — Tamu Undangan"><img src="/assets/weddinvita-logo.svg" alt="" width="32" height="32"/>weddinvita</a>
 );
 type EditorSection = { id: string; title: string; short: string };
+const invitationThemes = [
+  {id:"joglo",name:"Joglo Hutan",note:"Hijau hutan dan joglo, tampilan asli",swatch:"linear-gradient(135deg,#0b211b,#183d32 60%,#e3cfb0)"},
+  {id:"malam",name:"Malam Biru",note:"Biru malam dengan aksen emas",swatch:"linear-gradient(135deg,#0b1427,#1c2f57 60%,#e6cf9a)"},
+  {id:"marun",name:"Marun",note:"Merah marun dengan aksen rose gold",swatch:"linear-gradient(135deg,#22090f,#5a1f2c 60%,#eec7b0)"},
+  {id:"putih",name:"Putih Klasik",note:"Terang dan sederhana, tanpa ilustrasi",swatch:"linear-gradient(135deg,#fffaf2,#efe5d4 60%,#8a5a3c)"},
+];
 const eventSections: EditorSection[] = [
   {id:"pasangan",title:"Pasangan & keluarga",short:"Nama mempelai dan orang tua"},
   {id:"waktu",title:"Acara & waktu",short:"Tanggal, rangkaian, countdown"},
   {id:"lokasi",title:"Lokasi acara",short:"Tempat dan Google Maps"},
   {id:"hadiah",title:"Hadiah",short:"Rekening atau alamat pengiriman"},
-  {id:"tampilan",title:"Tampilan undangan",short:"Transisi dan durasi tiap bagian"},
+  {id:"tampilan",title:"Tampilan undangan",short:"Tema, ayat atau kutipan, transisi"},
   {id:"akses",title:"Akses undangan",short:"Pengaturan limit akses"},
 ];
 const messageSections: EditorSection[] = [
@@ -423,6 +429,23 @@ function GuestEditor({
           />
         </label>
         <label>
+          Nama yang dilihat tamu <span className="muted">(opsional)</span>
+          <input
+            name="displayName"
+            maxLength={120}
+            defaultValue={guest?.displayName || ""}
+            placeholder="Kosongkan untuk memakai nama tamu"
+            autoComplete="off"
+            aria-describedby="display-name-help"
+            disabled={busy}
+          />
+        </label>
+        <p id="display-name-help" className="help">
+          Dipakai di sampul undangan, di daftar ucapan, dan untuk {"{nama}"} di
+          pesan WhatsApp. Isi jika nama tamu di atas berisi catatan pribadi,
+          misalnya “Pak Budi (kantor)”.
+        </p>
+        <label>
           Nomor WhatsApp <span className="muted">(opsional)</span>
           <input
             name="phone"
@@ -470,8 +493,11 @@ function GuestEditor({
     </Modal>
   );
 }
-function GuestImport({api, refresh, onClose}: {api: API; refresh: () => Promise<void>; onClose: () => void}) {
+function GuestImport({api, refresh, onClose, existing}: {api: API; refresh: () => Promise<void>; onClose: () => void; existing: Guest[]}) {
   const [guests, setGuests] = useState<{name: string; phone: string}[]>([]);
+  const [skipDuplicates, setSkipDuplicates] = useState(true);
+  const duplicates = useMemo(() => findDuplicates(guests, existing) as {index: number; guest: {name: string; phone: string}; reason: string}[], [guests, existing]);
+  const toSave = skipDuplicates && duplicates.length ? guests.filter((_, i) => !duplicates.some(d => d.index === i)) : guests;
   const [busy, setBusy] = useState(false), [reading, setReading] = useState(false);
   const [error, setError] = useState(""), [saved, setSaved] = useState(0);
   async function read(file?: File) {
@@ -493,13 +519,13 @@ function GuestImport({api, refresh, onClose}: {api: API; refresh: () => Promise<
   }
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!guests.length || busy || reading) return;
+    if (!toSave.length || busy || reading) return;
     setBusy(true);
     setError("");
-    const result = await saveImportedGuests(guests,
+    const result = await saveImportedGuests(toSave,
       (chunk: {name: string; phone: string}[]) => api("/api/admin/guests/batch", "POST", {guests: chunk}), (count: number) => setSaved(saved + count));
-    setGuests(guests.slice(result.saved));
-    let message = result.error ? `Import berhenti: ${errorMessage(result.error)} ${guests.length - result.saved} tamu yang belum tersimpan masih ada di bawah; tekan Import tamu lagi untuk melanjutkan.` : "";
+    setGuests(toSave.slice(result.saved));
+    let message = result.error ? `Import berhenti: ${errorMessage(result.error)} ${toSave.length - result.saved} tamu yang belum tersimpan masih ada di bawah; tekan Import tamu lagi untuk melanjutkan.` : "";
     try { await refresh(); } catch (e) { message += ` Daftar belum diperbarui: ${errorMessage(e)} Muat ulang halaman.`; }
     setError(message);
     setBusy(false);
@@ -508,7 +534,7 @@ function GuestImport({api, refresh, onClose}: {api: API; refresh: () => Promise<
     <form onSubmit={submit}>
       <h2 id="guest-import-title">Import Excel</h2>
       <p>Gunakan sheet pertama dengan judul kolom <strong>Nama</strong> dan <strong>WhatsApp</strong>. Nama wajib diisi; WhatsApp boleh kosong. Baris kosong dilewati. Maksimal 1.000 tamu.</p>
-      <p className="help">Isi WhatsApp dengan angka berawalan kode negara, misalnya 628123456789. Kolom pada template memakai format angka tanpa desimal. Import menambah tamu baru, termasuk nama yang sudah ada.</p>
+      <p className="help">Isi WhatsApp dengan angka berawalan kode negara, misalnya 628123456789. Kolom pada template memakai format angka tanpa desimal. Baris dengan nomor WhatsApp atau nama yang sudah ada ditandai sebagai kemungkinan duplikat dan dapat dilewati.</p>
       <p><a href="/assets/template-tamu.xlsx" download="template-tamu.xlsx">Download template Excel</a></p>
       <label>File Excel (.xlsx, maksimal 5 MB)
         <input type="file" accept=".xlsx" disabled={busy || reading} onChange={e => { void read(e.target.files?.[0]); }} />
@@ -517,12 +543,18 @@ function GuestImport({api, refresh, onClose}: {api: API; refresh: () => Promise<
       {guests.length > 0 && <div>
         <p>{guests.length} tamu siap diimport. Pratinjau {Math.min(5, guests.length)} baris pertama:</p>
         <ul>{guests.slice(0, 5).map((guest, i) => <li key={i}>{guest.name} — {guest.phone || "Tanpa WhatsApp"}</li>)}</ul>
+        {duplicates.length > 0 && <div className="info-note import-duplicates">
+          <p><strong>{duplicates.length} baris kemungkinan duplikat.</strong></p>
+          <ul>{duplicates.slice(0, 5).map(d => <li key={d.index}>{d.guest.name}{d.guest.phone ? ` · ${d.guest.phone}` : ""}: {d.reason}</li>)}</ul>
+          {duplicates.length > 5 && <p>dan {duplicates.length - 5} baris lainnya.</p>}
+          <label className="checkbox"><input type="checkbox" checked={skipDuplicates} disabled={busy} onChange={e => setSkipDuplicates(e.target.checked)} /> Lewati baris duplikat ({toSave.length} tamu akan diimport)</label>
+        </div>}
       </div>}
       {saved > 0 && <p role="status">{saved} tamu berhasil diimport.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="dialog-actions">
         <button type="button" onClick={onClose} disabled={busy || reading}>Tutup</button>
-        <button className="primary" disabled={busy || reading || !guests.length}>{busy ? "Mengimport…" : "Import tamu"}</button>
+        <button className="primary" disabled={busy || reading || !toSave.length}>{busy ? "Mengimport…" : "Import tamu"}</button>
       </div>
     </form>
   </Modal>;
@@ -559,6 +591,29 @@ function GuestRow({
   const [busy, setBusy] = useState(false),
     [menuOpen, setMenuOpen] = useState(false),
     [wishOpen, setWishOpen] = useState(false);
+  async function toggleWish() {
+    const hidden = !guest.response?.hidden;
+    setBusy(true);
+    try {
+      await api(`/api/admin/guests/${guest.id}/wish`, "PATCH", { hidden });
+      await refresh();
+      notice(hidden ? `Ucapan ${guest.name} disembunyikan dari tamu lain.` : `Ucapan ${guest.name} tampil kembali.`);
+    } catch (e) {
+      notice(errorMessage(e), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  // Opening WhatsApp marks the invitation as sent; the menu can undo it.
+  async function markSent(sent: boolean) {
+    try {
+      await api(`/api/admin/guests/${guest.id}/sent`, "PATCH", { sent });
+      await refresh();
+      if (!sent) notice(`${guest.name} ditandai belum dikirim.`);
+    } catch (e) {
+      notice(errorMessage(e), true);
+    }
+  }
   async function action(kind: "active" | "link" | "devices" | "delete") {
     setMenuOpen(false);
     setBusy(true);
@@ -645,19 +700,22 @@ function GuestRow({
         <th scope="row">
           <span className="guest-name">{guest.name}</span>
         </th>
-        <td className="guest-phone">
+        <td className="guest-phone" data-label="WhatsApp">
           {guest.phone || <span className="muted">—</span>}
         </td>
-        <td>
+        <td data-label="Status">
           <span className={`tag ${guest.active ? "active" : "inactive"}`}>
             {guest.active ? "Aktif" : "Nonaktif"}
           </span>
+          <span className={`sent-state${guest.sentAt ? " is-sent" : ""}`} title={guest.sentAt ? `WhatsApp dibuka ${new Date(guest.sentAt).toLocaleString("id-ID")}` : undefined}>
+            {guest.sentAt ? `Terkirim ${new Date(guest.sentAt).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}` : "Belum dikirim"}
+          </span>
         </td>
-        <td>
+        <td data-label="Konfirmasi">
           <span className={`tag ${attendance || "pending"}`}>{label}</span>
         </td>
-        <td>{guest.response?.guestCount ?? "—"}</td>
-        <td>
+        <td data-label="Jumlah hadir">{guest.response?.guestCount ?? "—"}</td>
+        <td data-label="Browser">
           <span
             className={`device-count${guest.deviceLimit !== null && guest.deviceCount >= guest.deviceLimit ? " full" : ""}`}
             title={`${guest.deviceCount} browser tercatat${guest.deviceLimit === null ? "; tanpa limit" : `; batas ${guest.deviceLimit} browser`}`}
@@ -665,7 +723,7 @@ function GuestRow({
             {guest.deviceCount} / {guest.deviceLimit ?? "∞"}
           </span>
         </td>
-        <td>
+        <td data-label="Ucapan">
           {guest.response?.message ? (
             <button
               className="read-wish"
@@ -673,7 +731,7 @@ function GuestRow({
               onClick={() => setWishOpen(true)}
               aria-label={`Baca ucapan ${guest.name}`}
             >
-              Baca
+              {guest.response?.hidden ? "Disembunyikan" : "Baca"}
             </button>
           ) : (
             <span className="muted">—</span>
@@ -698,6 +756,7 @@ function GuestRow({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Buka WhatsApp untuk mengirim undangan ${guest.name}`}
+                onClick={() => { if (!guest.sentAt) void markSent(true); }}
               >
                 <ActionIcon kind="send" />
                 <span>Buka WhatsApp</span>
@@ -767,6 +826,9 @@ function GuestRow({
             <button onClick={() => action("link")} disabled={busy}>
               Buat tautan baru
             </button>
+            <button onClick={() => { setMenuOpen(false); void markSent(!guest.sentAt); }} disabled={busy}>
+              {guest.sentAt ? "Tandai belum dikirim" : "Tandai sudah dikirim"}
+            </button>
             <button onClick={() => action("devices")} disabled={busy}>
               Reset akses browser
             </button>
@@ -797,6 +859,16 @@ function GuestRow({
             <strong>{guest.name}</strong>
           </p>
           <p className="wish-full">{guest.response?.message}</p>
+          <p className="help">
+            {guest.response?.hidden
+              ? "Ucapan ini tidak tampil di daftar ucapan undangan."
+              : "Ucapan ini tampil di daftar ucapan untuk semua tamu."}
+          </p>
+          <div className="dialog-actions">
+            <button type="button" onClick={() => void toggleWish()} disabled={busy}>
+              {guest.response?.hidden ? "Tampilkan lagi" : "Sembunyikan dari tamu lain"}
+            </button>
+          </div>
         </Modal>
       )}
     </>
@@ -844,11 +916,16 @@ function GuestsPage({
     [bulkProgress, setBulkProgress] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
-  async function exportGuests() {
+  async function exportGuests(links: boolean) {
+    if (links && !(await confirm(
+      "File ini berisi tautan pribadi semua tamu. Siapa pun yang memegang file dapat membuka undangan dan memakai slot browser tamu. Bagikan hanya kepada orang yang membantu mengirim undangan; untuk keluarga atau WO, pakai Export tanpa tautan.",
+      "Export dengan tautan pribadi?",
+      "Export dengan tautan",
+    ))) return;
     setExportBusy(true);
     try {
       const {guestExport} = await import('../guest-export.js');
-      const buffer = await guestExport(guests, template, event);
+      const buffer = await guestExport(guests, template, event, {links});
       const url = URL.createObjectURL(new Blob([new Uint8Array(buffer)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -857,7 +934,7 @@ function GuestsPage({
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notice(`${guests.length} tamu diexport. Status kirim dimulai dari false dan dapat diubah di Excel.`);
+      notice(links ? `${guests.length} tamu diexport. Status kirim dimulai dari false dan dapat diubah di Excel.` : `${guests.length} tamu diexport tanpa tautan, bersama status konfirmasi kehadiran.`);
     } catch (e) {
       notice(errorMessage(e), true);
     } finally {
@@ -981,7 +1058,8 @@ function GuestsPage({
             <p>Kelola tautan undangan dan konfirmasi tamu.</p>
           </div>
           <div className="guest-heading-actions">
-          <button type="button" onClick={exportGuests} disabled={bulkBusy || exportBusy || !guests.length} title="Export seluruh tamu; status kirim dilacak di Excel">{exportBusy ? 'Mengexport…' : 'Export Excel'}</button>
+          <button type="button" onClick={() => void exportGuests(true)} disabled={bulkBusy || exportBusy || !guests.length} title="Export seluruh tamu dengan tautan pribadi; status kirim dilacak di Excel">{exportBusy ? 'Mengexport…' : 'Export Excel'}</button>
+          <button type="button" onClick={() => void exportGuests(false)} disabled={bulkBusy || exportBusy || !guests.length} title="Nama, nomor dan konfirmasi kehadiran, tanpa tautan undangan">Export tanpa tautan</button>
           <button type="button" onClick={() => setImportOpen(true)} disabled={bulkBusy}>Import Excel</button>
           <button
             id="add-guest"
@@ -994,7 +1072,7 @@ function GuestsPage({
           </button>
           </div>
         </header>
-        {importOpen && <GuestImport api={api} refresh={refresh} onClose={() => setImportOpen(false)} />}
+        {importOpen && <GuestImport api={api} refresh={refresh} existing={guests} onClose={() => setImportOpen(false)} />}
         <div className="guest-toolbar">
           <label className="search-label">
             <span className="sr-only">Cari nama atau nomor WhatsApp</span>
@@ -1025,6 +1103,8 @@ function GuestsPage({
               <option value="all">Semua status</option>
               <option value="active">Aktif</option>
               <option value="inactive">Nonaktif</option>
+              <option value="unsent">Belum dikirim</option>
+              <option value="sent">Sudah dikirim</option>
             </select>
           </label>
           <label>
@@ -1068,6 +1148,7 @@ function GuestsPage({
             ["Total undangan", summary.total, "total"],
             ["Konfirmasi hadir", summary.attending, "attending"],
             ["Belum konfirmasi", summary.pending, "pending"],
+            ["Belum dikirim", summary.unsent, "unsent"],
             ["Nonaktif", summary.inactive, "inactive"],
             ["Perkiraan orang hadir", summary.people, "people"],
           ].map(([label, value, key]) => (
@@ -1683,7 +1764,7 @@ function MediaCard({
       {file && !music && (image && rectangle ? (
         <fieldset className="photo-crop" disabled={busy} aria-describedby={`crop-help-${slot}`}>
           <legend>Atur crop foto</legend>
-          <p className="help" id={`crop-help-${slot}`}>Pratinjau sesuai {frame.kind === "portrait" ? "bingkai foto pasangan pada tema undangan" : frame.kind === "gallery" ? "foto utama galeri pada tema undangan" : "gambar tautan pesan"}. Geser foto untuk mengatur posisi, atau fokuskan foto lalu gunakan tombol panah.</p>
+          <p className="help" id={`crop-help-${slot}`}>Pratinjau sesuai {frame.kind === "portrait" ? "bingkai foto pasangan pada tema undangan" : frame.kind === "gallery" ? "foto utama galeri pada tema undangan" : frame.kind === "qris" ? "kode QRIS pada bagian tanda kasih" : "gambar tautan pesan"}. Geser foto untuk mengatur posisi, atau fokuskan foto lalu gunakan tombol panah.</p>
           <div className="photo-crop-scene" data-frame={frame.kind}>
           <div className="photo-crop-paper">
           <div className={`photo-crop-frame invitation-${frame.kind}-frame`} role="group" aria-label={`Atur posisi ${title}`} aria-describedby={`crop-help-${slot}`} tabIndex={busy ? -1 : 0}
@@ -1767,6 +1848,7 @@ function SettingsForm({
   account,
   confirm,
   previewMedia,
+  giftMedia,
 }: {
   kind: "messages" | "event";
   content: Content;
@@ -1776,6 +1858,7 @@ function SettingsForm({
   account: Account;
   confirm: Confirm;
   previewMedia?: ReactNode;
+  giftMedia?: ReactNode;
 }) {
   const textSetting = (key: string, fallback: string) =>
     typeof content.settings[key] === "string"
@@ -2003,10 +2086,11 @@ function SettingsForm({
   const venueName =
     (kind === "messages" ? textSetting("venueName", defaultVenueName) : values.venueName).trim() || defaultVenueName;
   const event = whatsappEvent(kind === "messages" ? content.settings : values);
-  const previewTitle =
+  const privatePreview = values.linkPreviewMode === "private";
+  const previewTitle = privatePreview ? "Undangan untuk Anda" :
     values.linkPreviewTitle?.trim() ||
     `Undangan Pernikahan ${textSetting("partnerOneName", values.partnerOneName).trim().split(/\s+/)[0]} & ${textSetting("partnerTwoName", values.partnerTwoName).trim().split(/\s+/)[0]}`;
-  const previewDescription =
+  const previewDescription = privatePreview ? "Buka tautan ini untuk melihat undangan pribadi Anda." :
     values.linkPreviewDescription?.trim() ||
     `${event.date} · ${event.venue}.`;
   const exampleLink = `${account.invitationOrigin}/u/AbCdEfGhIjKlMnOpQrStUvWxYz0`;
@@ -2097,6 +2181,26 @@ function SettingsForm({
                   Judul dan deskripsi saat dibagikan di WhatsApp. Kosongkan
                   untuk memakai bawaan.
                 </p>
+                <label>
+                  Jenis pratinjau
+                  <select
+                    name="linkPreviewMode"
+                    value={values.linkPreviewMode === "private" ? "private" : "full"}
+                    onChange={(e) => {
+                      setValues({ ...values, linkPreviewMode: e.target.value });
+                      setDirty(true);
+                    }}
+                  >
+                    <option value="full">Lengkap: nama pasangan, tanggal, tempat dan gambar</option>
+                    <option value="private">Privat: hanya “Undangan untuk Anda”</option>
+                  </select>
+                </label>
+                <p className="help">
+                  Pratinjau privat tidak menampilkan nama, tanggal, tempat, atau
+                  gambar sebelum tamu lolos pemeriksaan browser, sehingga tautan
+                  yang diteruskan tidak membocorkan detail acara. Judul,
+                  deskripsi dan gambar di bawah hanya dipakai pada pratinjau lengkap.
+                </p>
                 <div className="field-stack">
                   {field(
                     "linkPreviewTitle",
@@ -2135,7 +2239,7 @@ function SettingsForm({
                 <div className="wa-bubble">
                   <div className="link-preview">
                     <div className="link-image">
-                      {content.media.preview ? (
+                      {content.media.preview && !privatePreview ? (
                         <img
                           src={content.media.preview}
                           alt="Gambar pratinjau tautan WhatsApp"
@@ -2534,10 +2638,63 @@ function SettingsForm({
                   + Tambah informasi hadiah
                 </button>
               </fieldset>
+              {giftMedia && (
+                <div className="gift-qris-editor">
+                  <p className="info-note">QRIS opsional: tamu dapat memindai kode ini dari aplikasi bank atau dompet digital. Gambar tampil di bagian tanda kasih.</p>
+                  {giftMedia}
+                </div>
+              )}
             </section>
               </section>
               <section className="event-part" id="event-part-tampilan" data-settings-part="tampilan" hidden={part!=="tampilan"}>
-                <header className="event-part-heading"><h2 tabIndex={-1}>Tampilan undangan</h2><p>Pilih transisi dan durasi kemunculan tiap bagian saat tamu menggulir undangan.</p></header>
+                <header className="event-part-heading"><h2 tabIndex={-1}>Tampilan undangan</h2><p>Pilih tema, ayat atau kutipan, serta transisi tiap bagian saat tamu menggulir undangan.</p></header>
+                <section className="panel theme-panel">
+                  <h3>Tema</h3>
+                  <div className="theme-options" role="radiogroup" aria-label="Tema undangan">
+                    {invitationThemes.map((theme) => (
+                      <label key={theme.id} className={`theme-option${(values.theme || "joglo") === theme.id ? " is-selected" : ""}`}>
+                        <input type="radio" name="theme" value={theme.id} checked={(values.theme || "joglo") === theme.id} onChange={() => { setValues({ ...values, theme: theme.id }); setDirty(true); }} />
+                        <span className="theme-swatch" style={{ background: theme.swatch }} aria-hidden="true" />
+                        <strong>{theme.name}</strong>
+                        <small>{theme.note}</small>
+                      </label>
+                    ))}
+                  </div>
+                </section>
+                <section className="panel verse-panel">
+                  <h3>Ayat atau kutipan</h3>
+                  <label>
+                    Isi bagian pembuka
+                    <select name="verseMode" value={values.verseMode || "quran"} onChange={(e) => { setValues({ ...values, verseMode: e.target.value }); setDirty(true); }}>
+                      <option value="quran">QS. Ar-Rum 30:21 (bawaan)</option>
+                      <option value="custom">Tulis ayat atau kutipan sendiri</option>
+                      <option value="hidden">Sembunyikan bagian ini</option>
+                    </select>
+                  </label>
+                  {values.verseMode === "custom" ? (
+                    <>
+                      <label>
+                        Teks asli (opsional)
+                        <textarea name="verseOriginal" rows={2} maxLength={600} value={values.verseOriginal || ""} placeholder="Misalnya teks Arab, Ibrani, atau bahasa daerah" onChange={(e) => { setValues({ ...values, verseOriginal: e.target.value }); setDirty(true); }} />
+                      </label>
+                      <label>
+                        Teks kutipan
+                        <textarea name="verseText" rows={4} maxLength={600} required value={values.verseText || ""} placeholder="Tulis ayat, doa, atau kutipan yang ingin ditampilkan" onChange={(e) => { setValues({ ...values, verseText: e.target.value }); setDirty(true); }} />
+                      </label>
+                      <label>
+                        Sumber (opsional)
+                        <input name="verseSource" maxLength={120} value={values.verseSource || ""} placeholder="Misalnya nama kitab dan ayat, atau nama penulis" onChange={(e) => { setValues({ ...values, verseSource: e.target.value }); setDirty(true); }} />
+                      </label>
+                      <label>
+                        Makna atau terjemahan (opsional)
+                        <textarea name="verseMeaning" rows={3} maxLength={600} value={values.verseMeaning || ""} onChange={(e) => { setValues({ ...values, verseMeaning: e.target.value }); setDirty(true); }} />
+                      </label>
+                      <p className="help">Pastikan teks terjemahan yang dipakai boleh dikutip. Baris baru tetap tampil seperti yang ditulis.</p>
+                    </>
+                  ) : (
+                    <p className="help">{values.verseMode === "hidden" ? "Undangan langsung berlanjut dari sampul ke bagian mempelai." : "Menampilkan QS. Ar-Rum 30:21 dalam bahasa Arab beserta maknanya."}</p>
+                  )}
+                </section>
                 <section className="panel">
                   <label>
                     Efek fade-in
@@ -2993,6 +3150,7 @@ function App() {
                     notice={notice}
                     account={session.account}
                     confirm={confirm}
+                    giftMedia={mediaCard("qris", "Gambar QRIS")}
                   />
                 </section>
               </main>
