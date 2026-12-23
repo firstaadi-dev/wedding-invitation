@@ -423,6 +423,23 @@ function GuestEditor({
           />
         </label>
         <label>
+          Nama yang dilihat tamu <span className="muted">(opsional)</span>
+          <input
+            name="displayName"
+            maxLength={120}
+            defaultValue={guest?.displayName || ""}
+            placeholder="Kosongkan untuk memakai nama tamu"
+            autoComplete="off"
+            aria-describedby="display-name-help"
+            disabled={busy}
+          />
+        </label>
+        <p id="display-name-help" className="help">
+          Dipakai di sampul undangan, di daftar ucapan, dan untuk {"{nama}"} di
+          pesan WhatsApp. Isi jika nama tamu di atas berisi catatan pribadi,
+          misalnya “Pak Budi (kantor)”.
+        </p>
+        <label>
           Nomor WhatsApp <span className="muted">(opsional)</span>
           <input
             name="phone"
@@ -559,6 +576,19 @@ function GuestRow({
   const [busy, setBusy] = useState(false),
     [menuOpen, setMenuOpen] = useState(false),
     [wishOpen, setWishOpen] = useState(false);
+  async function toggleWish() {
+    const hidden = !guest.response?.hidden;
+    setBusy(true);
+    try {
+      await api(`/api/admin/guests/${guest.id}/wish`, "PATCH", { hidden });
+      await refresh();
+      notice(hidden ? `Ucapan ${guest.name} disembunyikan dari tamu lain.` : `Ucapan ${guest.name} tampil kembali.`);
+    } catch (e) {
+      notice(errorMessage(e), true);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function action(kind: "active" | "link" | "devices" | "delete") {
     setMenuOpen(false);
     setBusy(true);
@@ -673,7 +703,7 @@ function GuestRow({
               onClick={() => setWishOpen(true)}
               aria-label={`Baca ucapan ${guest.name}`}
             >
-              Baca
+              {guest.response?.hidden ? "Disembunyikan" : "Baca"}
             </button>
           ) : (
             <span className="muted">—</span>
@@ -797,6 +827,16 @@ function GuestRow({
             <strong>{guest.name}</strong>
           </p>
           <p className="wish-full">{guest.response?.message}</p>
+          <p className="help">
+            {guest.response?.hidden
+              ? "Ucapan ini tidak tampil di daftar ucapan undangan."
+              : "Ucapan ini tampil di daftar ucapan untuk semua tamu."}
+          </p>
+          <div className="dialog-actions">
+            <button type="button" onClick={() => void toggleWish()} disabled={busy}>
+              {guest.response?.hidden ? "Tampilkan lagi" : "Sembunyikan dari tamu lain"}
+            </button>
+          </div>
         </Modal>
       )}
     </>
@@ -844,11 +884,16 @@ function GuestsPage({
     [bulkProgress, setBulkProgress] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
-  async function exportGuests() {
+  async function exportGuests(links: boolean) {
+    if (links && !(await confirm(
+      "File ini berisi tautan pribadi semua tamu. Siapa pun yang memegang file dapat membuka undangan dan memakai slot browser tamu. Bagikan hanya kepada orang yang membantu mengirim undangan; untuk keluarga atau WO, pakai Export tanpa tautan.",
+      "Export dengan tautan pribadi?",
+      "Export dengan tautan",
+    ))) return;
     setExportBusy(true);
     try {
       const {guestExport} = await import('../guest-export.js');
-      const buffer = await guestExport(guests, template, event);
+      const buffer = await guestExport(guests, template, event, {links});
       const url = URL.createObjectURL(new Blob([new Uint8Array(buffer)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -857,7 +902,7 @@ function GuestsPage({
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notice(`${guests.length} tamu diexport. Status kirim dimulai dari false dan dapat diubah di Excel.`);
+      notice(links ? `${guests.length} tamu diexport. Status kirim dimulai dari false dan dapat diubah di Excel.` : `${guests.length} tamu diexport tanpa tautan, bersama status konfirmasi kehadiran.`);
     } catch (e) {
       notice(errorMessage(e), true);
     } finally {
@@ -981,7 +1026,8 @@ function GuestsPage({
             <p>Kelola tautan undangan dan konfirmasi tamu.</p>
           </div>
           <div className="guest-heading-actions">
-          <button type="button" onClick={exportGuests} disabled={bulkBusy || exportBusy || !guests.length} title="Export seluruh tamu; status kirim dilacak di Excel">{exportBusy ? 'Mengexport…' : 'Export Excel'}</button>
+          <button type="button" onClick={() => void exportGuests(true)} disabled={bulkBusy || exportBusy || !guests.length} title="Export seluruh tamu dengan tautan pribadi; status kirim dilacak di Excel">{exportBusy ? 'Mengexport…' : 'Export Excel'}</button>
+          <button type="button" onClick={() => void exportGuests(false)} disabled={bulkBusy || exportBusy || !guests.length} title="Nama, nomor dan konfirmasi kehadiran, tanpa tautan undangan">Export tanpa tautan</button>
           <button type="button" onClick={() => setImportOpen(true)} disabled={bulkBusy}>Import Excel</button>
           <button
             id="add-guest"
@@ -2003,10 +2049,11 @@ function SettingsForm({
   const venueName =
     (kind === "messages" ? textSetting("venueName", defaultVenueName) : values.venueName).trim() || defaultVenueName;
   const event = whatsappEvent(kind === "messages" ? content.settings : values);
-  const previewTitle =
+  const privatePreview = values.linkPreviewMode === "private";
+  const previewTitle = privatePreview ? "Undangan untuk Anda" :
     values.linkPreviewTitle?.trim() ||
     `Undangan Pernikahan ${textSetting("partnerOneName", values.partnerOneName).trim().split(/\s+/)[0]} & ${textSetting("partnerTwoName", values.partnerTwoName).trim().split(/\s+/)[0]}`;
-  const previewDescription =
+  const previewDescription = privatePreview ? "Buka tautan ini untuk melihat undangan pribadi Anda." :
     values.linkPreviewDescription?.trim() ||
     `${event.date} · ${event.venue}.`;
   const exampleLink = `${account.invitationOrigin}/u/AbCdEfGhIjKlMnOpQrStUvWxYz0`;
@@ -2097,6 +2144,26 @@ function SettingsForm({
                   Judul dan deskripsi saat dibagikan di WhatsApp. Kosongkan
                   untuk memakai bawaan.
                 </p>
+                <label>
+                  Jenis pratinjau
+                  <select
+                    name="linkPreviewMode"
+                    value={values.linkPreviewMode === "private" ? "private" : "full"}
+                    onChange={(e) => {
+                      setValues({ ...values, linkPreviewMode: e.target.value });
+                      setDirty(true);
+                    }}
+                  >
+                    <option value="full">Lengkap: nama pasangan, tanggal, tempat dan gambar</option>
+                    <option value="private">Privat: hanya “Undangan untuk Anda”</option>
+                  </select>
+                </label>
+                <p className="help">
+                  Pratinjau privat tidak menampilkan nama, tanggal, tempat, atau
+                  gambar sebelum tamu lolos pemeriksaan browser, sehingga tautan
+                  yang diteruskan tidak membocorkan detail acara. Judul,
+                  deskripsi dan gambar di bawah hanya dipakai pada pratinjau lengkap.
+                </p>
                 <div className="field-stack">
                   {field(
                     "linkPreviewTitle",
@@ -2135,7 +2202,7 @@ function SettingsForm({
                 <div className="wa-bubble">
                   <div className="link-preview">
                     <div className="link-image">
-                      {content.media.preview ? (
+                      {content.media.preview && !privatePreview ? (
                         <img
                           src={content.media.preview}
                           alt="Gambar pratinjau tautan WhatsApp"

@@ -31,7 +31,7 @@ Terima kasih atas doa restunya.`;
 
 export function invitationMessage(template, guest, event = {}) {
   const values = {
-    nama:guest.name, link:guest.link, tanggal:event.date || 'Tanggal akan diinformasikan', tempat:event.venue || defaultVenueName,
+    nama:guest.displayName || guest.name, link:guest.link, tanggal:event.date || 'Tanggal akan diinformasikan', tempat:event.venue || defaultVenueName,
     nama_mempelai_1:event.partnerOneName || '', nama_mempelai_2:event.partnerTwoName || '',
     ayah_mempelai_1:event.partnerOneFather || '', ibu_mempelai_1:event.partnerOneMother || '',
     ayah_mempelai_2:event.partnerTwoFather || '', ibu_mempelai_2:event.partnerTwoMother || '',

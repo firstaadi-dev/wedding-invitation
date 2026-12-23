@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	osExec "os/exec"
 	"testing"
 )
 
@@ -45,4 +46,23 @@ func TestProcessAudioRejectsInvalidFiles(t *testing.T) {
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	rejects(t, func() { processAudio(canceled, data, "audio/wav") }, 503)
+}
+
+func TestProcessAudioReencodesLargeMP3(t *testing.T) {
+	path := t.TempDir() + "/large.mp3"
+	// About 7.5 MB: 200 seconds of 320 kbps silence.
+	if err := osExec.Command("ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "200", "-c:a", "libmp3lame", "-b:a", "320k", path).Run(); err != nil {
+		t.Skip("ffmpeg unavailable:", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) <= maxKeptMP3Bytes {
+		t.Fatalf("fixture too small: %d bytes", len(data))
+	}
+	processed := processAudio(context.Background(), data, "audio/mpeg")
+	if !validMP3(processed) || len(processed) >= len(data)/2 {
+		t.Fatalf("large MP3 should be re-encoded to a smaller MP3, got %d of %d bytes", len(processed), len(data))
+	}
 }

@@ -67,7 +67,7 @@ test('version-one upgrade assigns stable opaque IDs without changing existing ow
     assert.equal((await client.query('SELECT password_hash FROM accounts')).rows[0].password_hash,passwordHash);
     await migrate(process.env.TEST_DATABASE_URL_UNPOOLED,schema);
     assert.deepEqual((await client.query('SELECT id,owner_id,slug,name,public_id FROM tenants')).rows[0],tenant);
-    assert.deepEqual((await client.query('SELECT version FROM schema_migrations ORDER BY version')).rows,[{version:1},{version:2},{version:3},{version:4}]);
+    assert.deepEqual((await client.query('SELECT version FROM schema_migrations ORDER BY version')).rows,[{version:1},{version:2},{version:3},{version:4},{version:7}]);
   }finally{await client.query('SET search_path TO public');await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);client.release();await pool.end()}
 });
 
@@ -114,7 +114,9 @@ test('version-two UUIDv7 migration preserves every reference and rolls back on f
     for(const table of tables.filter(t=>t!=='schema_migrations')){
       const expected=before[table].map(r=>({...r}));
       for(const r of expected){
-        if(table==='guests')r.unlimited=false;
+        if(table==='guests'){r.unlimited=false;r.display_name='';}
+        if(table==='media')r.thumb=null;
+        if(table==='responses')r.hidden=false;
         if(table==='accounts')r.id=accountMap[r.id];
         if(table==='tenants'){r.id=tenantMap[r.id];r.owner_id=accountMap[r.owner_id]}
         if(r.tenant_id)r.tenant_id=tenantMap[r.tenant_id];
@@ -799,6 +801,74 @@ test('Neon-backed CMS and guest access end to end',async t => {
       const removed = await adminRequest('/api/admin/guests/bulk',{method:'POST',data:{ids,action:'delete'}});
       assert.equal(removed.response.status,200);
       assert.equal((await listBatch()).length,0);
+    });
+    await t.test('media caching, thumbnails, display names, hidden wishes, private previews and account login throttle',async () => {
+      await pool.query('DELETE FROM wedding.rate_limits');
+      const cookie = {Cookie:`wedding_admin=${admin.wedding_admin}`};
+      const photo = await sharp({create:{width:1600,height:1200,channels:3,background:'#183d32'}}).jpeg().toBuffer();
+      const upload = await fetch(base+'/api/admin/media/gallery1',{method:'PUT',headers:{Origin:cmsOrigin,...cookie,'X-CSRF-Token':csrf,'Content-Type':'image/jpeg'},body:photo});
+      assert.equal(upload.status,200);
+      const path = (await upload.json()).media.gallery1;
+      const full = await fetch(base+path,{headers:cookie});
+      assert.equal(full.status,200);
+      assert.equal(full.headers.get('cache-control'),'private, max-age=31536000, immutable');
+      const etag = full.headers.get('etag');assert.ok(etag);
+      const bytes = Buffer.from(await full.arrayBuffer());
+      assert.equal((await fetch(base+path,{headers:{...cookie,'If-None-Match':etag}})).status,304);
+      const range = await fetch(base+path,{headers:{...cookie,Range:'bytes=10-19'}});
+      assert.equal(range.status,206);assert.deepEqual(Buffer.from(await range.arrayBuffer()),bytes.subarray(10,20));
+      const suffix = await fetch(base+path,{headers:{...cookie,Range:'bytes=-5'}});
+      assert.deepEqual(Buffer.from(await suffix.arrayBuffer()),bytes.subarray(bytes.length-5));
+      const thumb = await fetch(base+path+'?size=thumb',{headers:cookie});
+      assert.equal(thumb.status,200);assert.equal(thumb.headers.get('content-type'),'image/webp');
+      assert.notEqual(thumb.headers.get('etag'),etag);
+      const small = await sharp(Buffer.from(await thumb.arrayBuffer())).metadata();
+      assert.equal(Math.max(small.width,small.height),480);
+      assert.equal((await fetch(base+path+'?size=thumb')).status,401);
+      assert.equal((await adminRequest('/api/admin/media/gallery1',{method:'DELETE'})).response.status,200);
+
+      const created = await adminRequest('/api/admin/guests',{method:'POST',data:{name:'Pak Budi (kantor)',displayName:'Bapak Budi',phone:''}});
+      assert.equal(created.response.status,201);assert.equal(created.value.guest.displayName,'Bapak Budi');
+      const id = created.value.guest.id;const code = new URL(created.value.link).pathname.slice(3);
+      assert.equal((await adminRequest(`/api/admin/guests/${id}`,{method:'PATCH',data:{displayName:'x'.repeat(121)}})).response.status,400);
+      const opened = await verify(await challenge(code),'visitor-display-name');
+      assert.equal(opened.response.status,200);assert.equal(opened.jar.wedding_challenge,'');assert.ok(opened.jar.wedding_guest);
+      const jar = opened.jar;
+      assert.equal((await request('/api/invitation',{jar})).value.guestName,'Bapak Budi');
+      assert.equal((await request('/api/response',{method:'PUT',jar,data:{attendance:'attending',guestCount:1,message:'Selamat!'}})).response.status,200);
+      const wishes = async () => (await request('/api/wishes',{jar})).value.wishes;
+      assert.ok((await wishes()).some(w => w.name==='Bapak Budi' && w.message==='Selamat!'));
+      assert.ok(!(await wishes()).some(w => w.name.includes('kantor')));
+      assert.equal((await adminRequest(`/api/admin/guests/${id}/wish`,{method:'PATCH',data:{hidden:'yes'}})).response.status,400);
+      const hidden = await adminRequest(`/api/admin/guests/${id}/wish`,{method:'PATCH',data:{hidden:true}});
+      assert.equal(hidden.response.status,200);assert.equal(hidden.value.response.hidden,true);
+      assert.ok(!(await wishes()).some(w => w.message==='Selamat!'));
+      await request('/api/response',{method:'PUT',jar,data:{attendance:'attending',guestCount:2,message:'Selamat lagi!'}});
+      assert.ok(!(await wishes()).some(w => w.message==='Selamat lagi!'));
+      await adminRequest(`/api/admin/guests/${id}/wish`,{method:'PATCH',data:{hidden:false}});
+      assert.ok((await wishes()).some(w => w.message==='Selamat lagi!'));
+      await adminRequest(`/api/admin/guests/${id}`,{method:'PATCH',data:{displayName:''}});
+      assert.equal((await request('/api/invitation',{jar})).value.guestName,'Pak Budi (kantor)');
+
+      assert.equal((await adminRequest('/api/admin/content',{method:'PUT',data:{linkPreviewMode:'secret'}})).response.status,400);
+      await adminRequest('/api/admin/content',{method:'PUT',data:{linkPreviewMode:'private',partnerOneName:'Nara',partnerTwoName:'Dimas'}});
+      const privatePage = (await request('/u/'+code)).value;
+      assert.ok(privatePage.includes('<title>Undangan untuk Anda</title>'));
+      assert.ok(privatePage.includes('<meta name="invitation-path"'));
+      assert.equal(privatePage.includes('Nara'),false);assert.equal(privatePage.includes('og:image'),false);
+      await adminRequest('/api/admin/content',{method:'PUT',data:{linkPreviewMode:'full'}});
+      assert.ok((await request('/u/'+code)).value.includes('<h1>Nara <em>&</em> Dimas</h1>'));
+      await adminRequest(`/api/admin/guests/${id}`,{method:'DELETE'});
+
+      const {createHash} = await import('node:crypto');
+      const key = 'login-failures:'+createHash('sha256').update(email).digest('hex');
+      await pool.query("INSERT INTO wedding.rate_limits(key,hits,expires_at) VALUES($1,10,now()+interval '15 minutes')",[key]);
+      assert.equal((await request('/api/admin/login',{method:'POST',data:{email,password}})).response.status,429);
+      await pool.query('DELETE FROM wedding.rate_limits WHERE key=$1',[key]);
+      assert.equal((await request('/api/admin/login',{method:'POST',data:{email,password:'wrong-password'}})).response.status,401);
+      assert.equal((await pool.query('SELECT hits FROM wedding.rate_limits WHERE key=$1',[key])).rows[0].hits,1);
+      assert.equal((await request('/api/admin/login',{method:'POST',data:{email,password}})).response.status,200);
+      assert.equal((await pool.query('SELECT 1 FROM wedding.rate_limits WHERE key=$1',[key])).rowCount,0);
     });
     await t.test('logout invalidates server-side session',async () => {
       assert.equal((await adminRequest('/api/admin/logout',{method:'POST',data:{}})).response.status,200);

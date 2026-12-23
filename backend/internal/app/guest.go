@@ -122,6 +122,7 @@ func (a *App) verify(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	a.cookie(w, "wedding_guest", token, 2592000)
+	a.cookie(w, "wedding_challenge", "", 0)
 	jsonResponse(w, 200, map[string]bool{"ok": true})
 }
 func (a *App) respond(w http.ResponseWriter, r *http.Request) {
@@ -166,7 +167,7 @@ func (a *App) wishes(w http.ResponseWriter, r *http.Request) {
 		fail(400, "page", "Halaman ucapan tidak valid.")
 	}
 	// shortcut: offset pages can shift as wishes change; use a cursor for a busy guestbook.
-	result := rows(r.Context(), a.Pool, `SELECT g.name,r.message,r.updated_at AS "updatedAt" FROM wedding.responses r JOIN wedding.guests g ON g.id=r.guest_id WHERE g.active=1 AND r.message<>'' AND g.tenant_id=$2 ORDER BY r.updated_at DESC,r.guest_id LIMIT 11 OFFSET $1`, (n-1)*10, s["tenant_id"])
+	result := rows(r.Context(), a.Pool, `SELECT COALESCE(NULLIF(g.display_name,''),g.name) AS name,r.message,r.updated_at AS "updatedAt" FROM wedding.responses r JOIN wedding.guests g ON g.id=r.guest_id WHERE g.active=1 AND r.message<>'' AND NOT r.hidden AND g.tenant_id=$2 ORDER BY r.updated_at DESC,r.guest_id LIMIT 11 OFFSET $1`, (n-1)*10, s["tenant_id"])
 	more := len(result) > 10
 	if more {
 		result = result[:10]

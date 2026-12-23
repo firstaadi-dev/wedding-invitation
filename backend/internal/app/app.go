@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf16"
 
@@ -57,9 +58,20 @@ func must(err error) {
 		panic(err)
 	}
 }
-func match(pattern, s string) bool { return regexp.MustCompile(pattern).MatchString(s) }
-func text(v any) string            { s, _ := v.(string); return s }
-func length(s string) int          { return len(utf16.Encode([]rune(s))) }
+
+// patterns caches compiled expressions; match() runs many times per request.
+var patterns sync.Map
+
+func match(pattern, s string) bool {
+	if re, ok := patterns.Load(pattern); ok {
+		return re.(*regexp.Regexp).MatchString(s)
+	}
+	re := regexp.MustCompile(pattern)
+	patterns.Store(pattern, re)
+	return re.MatchString(s)
+}
+func text(v any) string   { s, _ := v.(string); return s }
+func length(s string) int { return len(utf16.Encode([]rune(s))) }
 func number(v any) int {
 	switch n := v.(type) {
 	case int16:
@@ -225,7 +237,7 @@ func only(value map[string]any, keys ...string) {
 	}
 }
 func (a *App) cookie(w http.ResponseWriter, name, value string, seconds int) {
-	w.Header().Set("Set-Cookie", fmt.Sprintf("%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d%s", name, value, seconds, map[bool]string{true: "; Secure"}[a.Config.Production]))
+	w.Header().Add("Set-Cookie", fmt.Sprintf("%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d%s", name, value, seconds, map[bool]string{true: "; Secure"}[a.Config.Production]))
 }
 func (a *App) session(r *http.Request, admin bool) map[string]any {
 	name := "wedding_guest"
@@ -236,7 +248,7 @@ func (a *App) session(r *http.Request, admin bool) map[string]any {
 	if err != nil || !match(`^[A-Za-z0-9_-]{43}$`, cookie.Value) {
 		return nil
 	}
-	return row(r.Context(), a.Pool, `SELECT s.token_hash,s.guest_id,s.version,s.csrf,s.account_id::text AS account_id,g.name,COALESCE(g.tenant_id,s.tenant_id)::text AS tenant_id,t.slug AS tenant_slug,t.public_id::text AS public_id,t.name AS tenant_name,a.email
+	return row(r.Context(), a.Pool, `SELECT s.token_hash,s.guest_id,s.version,s.csrf,s.account_id::text AS account_id,COALESCE(NULLIF(g.display_name,''),g.name) AS name,COALESCE(g.tenant_id,s.tenant_id)::text AS tenant_id,t.slug AS tenant_slug,t.public_id::text AS public_id,t.name AS tenant_name,a.email
  FROM wedding.sessions s LEFT JOIN wedding.guests g ON g.id=s.guest_id
  JOIN wedding.tenants t ON t.id=COALESCE(g.tenant_id,s.tenant_id)
  JOIN wedding.accounts owner ON owner.id=t.owner_id AND owner.active LEFT JOIN wedding.accounts a ON a.id=s.account_id
@@ -485,6 +497,10 @@ func PasswordHash(password string) (string, error) {
 	}
 	return s + ":" + hex.EncodeToString(key), nil
 }
+
+// maxAccountLoginFailures is how many wrong passwords one account takes per 15 minutes.
+const maxAccountLoginFailures = 10
+
 func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	a.limited(w, r, "login", 8, 900)
 	_, v := body(w, r, 8192, false)
@@ -494,14 +510,24 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	if !emailOK || length(email) > 254 || !match(`^[^\s@]+@[^\s@]+\.[^\s@]+$`, strings.TrimSpace(email)) || !passwordOK || password == "" || length(password) > 1024 {
 		fail(400, "credentials", "Email atau kata sandi tidak valid.")
 	}
-	s := row(r.Context(), a.Pool, `SELECT a.id::text AS id,a.email,a.password_hash,t.id::text AS tenant_id,t.slug AS tenant_slug,t.public_id::text AS public_id,t.name AS tenant_name FROM wedding.accounts a JOIN wedding.tenants t ON t.owner_id=a.id WHERE a.email=$1 AND a.active`, strings.ToLower(strings.TrimSpace(email)))
+	email = strings.ToLower(strings.TrimSpace(email))
+	// Failed passwords are also counted per account, so guesses spread over many IPs
+	// still slow down. Only failures count, and a success clears them.
+	failures := "login-failures:" + hash(email)
+	if f := row(r.Context(), a.Pool, "SELECT hits FROM wedding.rate_limits WHERE key=$1 AND expires_at>now()", failures); f != nil && number(f["hits"]) >= maxAccountLoginFailures {
+		w.Header().Set("Retry-After", "900")
+		fail(429, "rate_limit", "Terlalu banyak percobaan masuk untuk akun ini. Silakan tunggu 15 menit.")
+	}
+	s := row(r.Context(), a.Pool, `SELECT a.id::text AS id,a.email,a.password_hash,t.id::text AS tenant_id,t.slug AS tenant_slug,t.public_id::text AS public_id,t.name AS tenant_name FROM wedding.accounts a JOIN wedding.tenants t ON t.owner_id=a.id WHERE a.email=$1 AND a.active`, email)
 	encoded := strings.Repeat("0", 32) + ":" + strings.Repeat("0", 128)
 	if s != nil {
 		encoded = text(s["password_hash"])
 	}
 	if !passwordMatches(password, encoded) || s == nil {
+		exec(r.Context(), a.Pool, `INSERT INTO wedding.rate_limits(key,hits,expires_at) VALUES($1,1,now()+interval '15 minutes') ON CONFLICT(key) DO UPDATE SET hits=CASE WHEN rate_limits.expires_at<now() THEN 1 ELSE rate_limits.hits+1 END, expires_at=CASE WHEN rate_limits.expires_at<now() THEN EXCLUDED.expires_at ELSE rate_limits.expires_at END`, failures)
 		fail(401, "invalid_login", "Email atau kata sandi tidak sesuai.")
 	}
+	exec(r.Context(), a.Pool, "DELETE FROM wedding.rate_limits WHERE key=$1", failures)
 	token, csrf := secret(), secret()
 	exec(r.Context(), a.Pool, `INSERT INTO wedding.sessions(token_hash,csrf,account_id,tenant_id,expires_at) VALUES($1,$2,$3,$4,now()+interval '8 hours')`, hash(token), csrf, s["id"], s["tenant_id"])
 	a.cookie(w, "wedding_admin", token, 28800)

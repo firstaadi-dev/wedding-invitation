@@ -16,7 +16,8 @@ async function load() {
   if (!response.ok) throw new Error('Konten belum dapat dimuat. Muat ulang halaman.');
   const {tenantSlug,invitationId,guestName,settings,media,response:guestResponse,canRespond,responseToken:loadedToken} = await response.json();
   if (media.music) {
-    audio = new Audio(media.music);audio.loop = true;audio.preload = 'auto';
+    // 'none': the song downloads only when it starts playing, not on every page load.
+    audio = new Audio(media.music);audio.loop = true;audio.preload = 'none';
     music.disabled = false;music.classList.add('has-music');
     music.setAttribute('aria-pressed','false');label(false);
     const onFirstScroll = () => {if (audio.paused) playMusic();};
@@ -24,7 +25,6 @@ async function load() {
     audio.addEventListener('play',() => {label(true);window.removeEventListener('scroll',onFirstScroll);});
     audio.addEventListener('pause',() => label(false));
     audio.addEventListener('error',() => {music.title = 'Lagu gagal dimuat. Tekan untuk mencoba lagi.';music.setAttribute('aria-label',music.title);music.setAttribute('aria-pressed','false');});
-    audio.load();
     playMusic();
   }
   const schedule = eventSchedule(settings);
@@ -110,6 +110,8 @@ async function load() {
   }
   configureFadeIn(settings.fadeInMode,settings.fadeInSections);
 }
+// Gallery thumbnails ask the server for a small copy; other sources stay as they are.
+const thumbnail = src => src.startsWith('/media/') ? `${src}?size=thumb` : src;
 function photo(src,alt) {
   const image = document.createElement('img');
   image.src = src;image.alt = alt;image.loading = 'lazy';image.decoding = 'async';
@@ -171,7 +173,7 @@ function renderGallery(media, layout = '8') {
     for (const container of (layout === '9' ? [thumbnails,collage] : [thumbnails])) {
       const button = document.createElement('button');button.type = 'button';
       button.setAttribute('aria-label',`Pilih foto ${index+1}`);
-      button.append(photo(src,`Kenangan mempelai · Foto ${index+1}`));
+      button.append(photo(thumbnail(src),`Kenangan mempelai · Foto ${index+1}`));
       button.addEventListener('click',() => select(index));
       container.append(button);
     }

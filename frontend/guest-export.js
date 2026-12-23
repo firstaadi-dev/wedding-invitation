@@ -1,8 +1,12 @@
 import {invitationMessage, whatsappUrl} from './whatsapp.js';
 
-export async function guestExport(guests, template, event) {
+const attendanceLabels = {attending: 'Hadir', not_attending: 'Tidak hadir', unsure: 'Belum pasti'};
+
+// Without links the file is safe to share with family or a WO: it opens no invitation.
+export async function guestExport(guests, template, event, {links = true} = {}) {
   const {default: ExcelJS} = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
+  if (!links) return attendanceSheet(workbook, guests);
   const sheet = workbook.addWorksheet('Tamu Undangan', {views: [{state: 'frozen', ySplit: 1}]});
   sheet.columns = [
     {header: 'Nama', width: 28},
@@ -37,5 +41,29 @@ export async function guestExport(guests, template, event) {
   header.fill = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FF304D43'}};
   header.alignment = {vertical: 'middle', wrapText: true};
   sheet.autoFilter = {from: 'A1', to: `E${sheet.rowCount}`};
+  return workbook.xlsx.writeBuffer();
+}
+
+async function attendanceSheet(workbook, guests) {
+  const sheet = workbook.addWorksheet('Tamu Undangan', {views: [{state: 'frozen', ySplit: 1}]});
+  sheet.columns = [
+    {header: 'Nama', width: 28},
+    {header: 'Nomor Whatsapp', width: 22},
+    {header: 'Konfirmasi kehadiran', width: 22},
+    {header: 'Jumlah hadir', width: 14},
+  ];
+  sheet.getColumn(2).numFmt = '0';
+  for (const guest of guests) {
+    sheet.addRow([
+      guest.name,
+      guest.phone ? Number(guest.phone) : null,
+      attendanceLabels[guest.response?.attendance] || 'Belum konfirmasi',
+      guest.response?.attendance === 'attending' ? guest.response.guestCount : 0,
+    ]);
+  }
+  const header = sheet.getRow(1);
+  header.font = {bold: true, color: {argb: 'FFFFFFFF'}};
+  header.fill = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FF304D43'}};
+  sheet.autoFilter = {from: 'A1', to: `D${sheet.rowCount}`};
   return workbook.xlsx.writeBuffer();
 }

@@ -50,3 +50,18 @@ test('Excel export preserves messages, clickable WA links, numeric phones and fa
   await fresh.xlsx.load(await guestExport(guests,template,event));
   assert.equal(fresh.worksheets[0].getCell('E2').value, 'false');
 });
+
+test('Excel export without links holds no invitation link or message', async () => {
+  const guests = [
+    {name:'Sari', phone:'628123456789', link:'https://invitation.example/u/secret', response:{attendance:'attending',guestCount:2}},
+    {name:'Budi', phone:'', link:'https://invitation.example/u/other', response:null},
+  ];
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await guestExport(guests,'{link}',{},{links:false}));
+  const sheet = workbook.worksheets[0];
+  assert.deepEqual(sheet.getRow(1).values.slice(1), ['Nama','Nomor Whatsapp','Konfirmasi kehadiran','Jumlah hadir']);
+  assert.deepEqual(sheet.getRow(2).values.slice(1), ['Sari',628123456789,'Hadir',2]);
+  assert.deepEqual(sheet.getRow(3).values.slice(1,4).filter(v => v !== undefined), ['Budi','Belum konfirmasi']);
+  const text = JSON.stringify(sheet.getSheetValues());
+  assert.doesNotMatch(text, /secret|other|invitation\.example/);
+});

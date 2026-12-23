@@ -56,6 +56,14 @@ func processImage(data []byte, preview bool) ([]byte, string, error) {
 	return b, "image/webp", err
 }
 
+var (
+	mediaIDPattern = regexp.MustCompile(`^[a-f0-9-]{36}$`)
+	rangePattern   = regexp.MustCompile(`^bytes=(\d*)-(\d*)$`)
+)
+
+// thumbnailSize is the longest edge of gallery thumbnails, made on first request.
+const thumbnailSize = 480
+
 func (a *App) media(w http.ResponseWriter, r *http.Request) {
 	preview := strings.HasPrefix(r.URL.Path, "/preview-image/")
 	tenants := []string{}
@@ -74,23 +82,46 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 		prefix = "/preview-image/"
 	}
 	id := strings.TrimPrefix(r.URL.Path, prefix)
-	if !match(`^[a-f0-9-]{36}$`, id) {
+	if !mediaIDPattern.MatchString(id) {
 		fail(404, "media_not_found", "Media tidak ditemukan.")
 	}
+	thumb := !preview && r.URL.Query().Get("size") == "thumb"
 	var m map[string]any
+	// Read only the size first; the bytes are fetched for the requested range alone.
 	if preview {
-		m = row(r.Context(), a.Pool, "SELECT mime,data FROM wedding.media WHERE id=$1 AND slot='preview'", id)
+		m = row(r.Context(), a.Pool, "SELECT mime,octet_length(data) AS size FROM wedding.media WHERE id=$1 AND slot='preview'", id)
 	} else {
-		m = row(r.Context(), a.Pool, "SELECT mime,data FROM wedding.media WHERE id=$1 AND tenant_id=ANY($2::uuid[])", id, tenants)
+		m = row(r.Context(), a.Pool, "SELECT mime,octet_length(data) AS size,thumb IS NOT NULL AS has_thumb FROM wedding.media WHERE id=$1 AND tenant_id=ANY($2::uuid[])", id, tenants)
 	}
 	if m == nil {
 		fail(404, "media_not_found", "Media tidak ditemukan.")
 	}
-	data := m["data"].([]byte)
-	size := int64(len(data))
+	column := "data"
+	if thumb && strings.HasPrefix(text(m["mime"]), "image/") {
+		if m["has_thumb"] != true {
+			a.makeThumbnail(r, id)
+		}
+		t := row(r.Context(), a.Pool, "SELECT octet_length(thumb) AS size FROM wedding.media WHERE id=$1", id)
+		if t != nil && t["size"] != nil {
+			column, m["size"], m["mime"] = "thumb", t["size"], "image/webp"
+		}
+	}
+	// A media id changes whenever its slot is replaced, so the bytes behind one URL never change.
+	etag := `"` + id + map[bool]string{true: "-thumb"}[column == "thumb"] + `"`
+	if preview {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	}
+	w.Header().Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	size := int64(number(m["size"]))
 	start, end, status := int64(0), size-1, 200
 	if raw := r.Header.Get("Range"); raw != "" {
-		parts := regexp.MustCompile(`^bytes=(\d*)-(\d*)$`).FindStringSubmatch(raw)
+		parts := rangePattern.FindStringSubmatch(raw)
 		if parts == nil || (parts[1] == "" && parts[2] == "") {
 			fail(416, "range", "Rentang tidak valid.")
 		}
@@ -116,11 +147,49 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, size))
 		status = 206
 	}
+	var data []byte
+	if r.Method != "HEAD" && size > 0 {
+		// Postgres substring() on bytea is 1-based; read only the bytes this response sends.
+		slice := row(r.Context(), a.Pool, "SELECT substring("+column+" FROM $2::int FOR $3::int) AS data FROM wedding.media WHERE id=$1", id, start+1, end-start+1)
+		if slice == nil {
+			fail(404, "media_not_found", "Media tidak ditemukan.")
+		}
+		data, _ = slice["data"].([]byte)
+	}
 	w.Header().Set("Content-Type", text(m["mime"]))
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Length", fmt.Sprint(end-start+1))
 	w.WriteHeader(status)
 	if r.Method != "HEAD" {
-		_, _ = w.Write(data[start : end+1])
+		_, _ = w.Write(data)
 	}
+}
+
+// makeThumbnail stores a small WebP next to an uploaded photo the first time it is asked for,
+// so existing galleries need no backfill.
+func (a *App) makeThumbnail(r *http.Request, id string) {
+	m := row(r.Context(), a.Pool, "SELECT data FROM wedding.media WHERE id=$1 AND thumb IS NULL", id)
+	if m == nil {
+		return
+	}
+	thumb, err := thumbnail(m["data"].([]byte))
+	if err != nil {
+		return
+	}
+	exec(r.Context(), a.Pool, "UPDATE wedding.media SET thumb=$2 WHERE id=$1 AND thumb IS NULL", id, thumb)
+}
+func thumbnail(data []byte) ([]byte, error) {
+	image, err := vips.LoadImageFromBuffer(data, vips.NewImportParams())
+	if err != nil {
+		return nil, err
+	}
+	defer image.Close()
+	if err = image.ThumbnailWithSize(thumbnailSize, thumbnailSize, vips.InterestingNone, vips.SizeDown); err != nil {
+		return nil, err
+	}
+	params := vips.NewWebpExportParams()
+	params.Quality = 78
+	params.StripMetadata = true
+	b, _, err := image.ExportWebp(params)
+	return b, err
 }

@@ -180,6 +180,22 @@ func Migrate(ctx context.Context, dsn, schema, passwordHash string) error {
 			return err
 		}
 	}
+	// 5 and 6 are reserved by the staging branch (billing, Firebase email).
+	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=7)").Scan(&applied); err != nil {
+		return err
+	}
+	if !applied {
+		data, err := dbdata.Files.ReadFile("007-privacy-media.sql")
+		if err != nil {
+			return err
+		}
+		if _, err = tx.Exec(ctx, string(data)); err != nil {
+			return err
+		}
+		if _, err = tx.Exec(ctx, "INSERT INTO schema_migrations(version) VALUES(7)"); err != nil {
+			return err
+		}
+	}
 	files, err := dbdata.Files.ReadDir("accounts")
 	if err != nil {
 		return err

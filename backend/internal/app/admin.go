@@ -14,7 +14,7 @@ import (
 
 const responseSelect = `SELECT attendance,guest_count AS "guestCount",message,updated_at AS "updatedAt" FROM wedding.responses WHERE guest_id=$1`
 const deviceLimitSQL = `CASE WHEN g.unlimited OR s.value->>'deviceLimitEnabled'='false' THEN NULL ELSE COALESCE((s.value->>'deviceLimit')::integer,3) END`
-const guestSelect = `SELECT g.id,g.name,g.phone,g.invitation_link AS link,g.active,g.unlimited,` + deviceLimitSQL + ` AS "deviceLimit",(EXTRACT(EPOCH FROM g.created_at)*1000)::float8 AS "createdAt",(SELECT count(*)::integer FROM wedding.devices d WHERE d.guest_id=g.id) AS "deviceCount",CASE WHEN r.guest_id IS NULL THEN NULL ELSE json_build_object('attendance',r.attendance,'guestCount',r.guest_count,'message',r.message,'updatedAt',r.updated_at) END AS response FROM wedding.guests g JOIN wedding.settings s ON s.tenant_id=g.tenant_id LEFT JOIN wedding.responses r ON r.guest_id=g.id`
+const guestSelect = `SELECT g.id,g.name,g.display_name AS "displayName",g.phone,g.invitation_link AS link,g.active,g.unlimited,` + deviceLimitSQL + ` AS "deviceLimit",(EXTRACT(EPOCH FROM g.created_at)*1000)::float8 AS "createdAt",(SELECT count(*)::integer FROM wedding.devices d WHERE d.guest_id=g.id) AS "deviceCount",CASE WHEN r.guest_id IS NULL THEN NULL ELSE json_build_object('attendance',r.attendance,'guestCount',r.guest_count,'message',r.message,'hidden',r.hidden,'updatedAt',r.updated_at) END AS response FROM wedding.guests g JOIN wedding.settings s ON s.tenant_id=g.tenant_id LEFT JOIN wedding.responses r ON r.guest_id=g.id`
 
 // Keep this copy equal to frontend/whatsapp.js; the compatibility test checks both.
 const DefaultWhatsappTemplate = `Yth. {nama},
@@ -81,6 +81,22 @@ func revoke(ctx context.Context, q db, id string, clear bool) {
 		exec(ctx, q, "DELETE FROM wedding.devices WHERE guest_id=$1", id)
 	}
 }
+
+var (
+	guestRoute      = regexp.MustCompile(`^/api/admin/guests/([a-f0-9-]{36})(?:/(link|devices|wish))?$`)
+	mediaRoute      = regexp.MustCompile(`^/api/admin/media/(groom|bride|gallery[1-9]|music|preview)$`)
+	phoneSeparators = regexp.MustCompile(`[\s()-]`)
+	templateTokens  = regexp.MustCompile(`\{(?:nama|link|tanggal|tempat|jam_acara_[12])\}`)
+)
+
+// validDisplayName accepts an optional name shown to guests; empty means "use the CMS name".
+func validDisplayName(v any) string {
+	s, ok := v.(string)
+	if !ok || length(strings.TrimSpace(s)) > 120 || match(`[\x00-\x1f]`, s) {
+		fail(400, "display_name", "Nama tampilan maksimal 120 karakter.")
+	}
+	return strings.TrimSpace(s)
+}
 func validName(v any) string {
 	s, ok := v.(string)
 	if !ok || strings.TrimSpace(s) == "" || length(strings.TrimSpace(s)) > 120 || match(`[\x00-\x1f]`, s) {
@@ -99,7 +115,7 @@ func validPhone(v any) string {
 	if !ok || length(s) > 40 || !match(`^\+?[0-9\s()-]*$`, strings.TrimSpace(s)) {
 		fail(400, "phone", "Nomor telepon tidak valid. Gunakan 08…, 62…, atau +kode negara.")
 	}
-	phone := regexp.MustCompile(`[\s()-]`).ReplaceAllString(s, "")
+	phone := phoneSeparators.ReplaceAllString(s, "")
 	phone = strings.TrimPrefix(phone, "+")
 	if strings.TrimSpace(s) != "" && phone == "" {
 		fail(400, "phone", "Nomor telepon harus berisi digit.")
@@ -130,7 +146,7 @@ func validMap(v any) bool {
 	return err == nil && u.Scheme == "https" && u.Host == "www.google.com" && u.User == nil && strings.HasPrefix(u.Path, "/maps/embed")
 }
 func validateSettings(v map[string]any) {
-	only(v, "partnerOneName", "partnerTwoName", "partnerOneFather", "partnerOneMother", "partnerTwoFather", "partnerTwoMother", "giftEnabled", "giftDisplay", "giftAccounts", "ceremonyTitle", "receptionTitle", "ceremonyTime", "receptionTime", "countdownTime", "countdownDate", "eventDate", "ceremonyDate", "receptionDate", "venueName", "ceremonyVenue", "receptionVenue", "mapEmbedUrl", "whatsappTemplate", "linkPreviewTitle", "linkPreviewDescription", "deviceLimitEnabled", "deviceLimit", "galleryLayout", "fadeInMode", "fadeInSections", "hostWhatsapp", "timeZone")
+	only(v, "partnerOneName", "partnerTwoName", "partnerOneFather", "partnerOneMother", "partnerTwoFather", "partnerTwoMother", "giftEnabled", "giftDisplay", "giftAccounts", "ceremonyTitle", "receptionTitle", "ceremonyTime", "receptionTime", "countdownTime", "countdownDate", "eventDate", "ceremonyDate", "receptionDate", "venueName", "ceremonyVenue", "receptionVenue", "mapEmbedUrl", "whatsappTemplate", "linkPreviewTitle", "linkPreviewDescription", "deviceLimitEnabled", "deviceLimit", "galleryLayout", "fadeInMode", "fadeInSections", "hostWhatsapp", "timeZone", "linkPreviewMode")
 	if raw, exists := v["fadeInMode"]; exists && raw != "disabled" && raw != "once" && raw != "repeat" {
 		fail(400, "fade_in_mode", "Pilih efek fade-in yang valid.")
 	}
@@ -160,6 +176,9 @@ func validateSettings(v map[string]any) {
 			}
 		}
 	}
+	if raw, exists := v["linkPreviewMode"]; exists && raw != "full" && raw != "private" {
+		fail(400, "link_preview_mode", "Pilih pratinjau lengkap atau privat.")
+	}
 	if raw, exists := v["hostWhatsapp"]; exists {
 		v["hostWhatsapp"] = validPhone(raw)
 	}
@@ -181,7 +200,7 @@ func validateSettings(v map[string]any) {
 	}
 	if raw, exists := v["whatsappTemplate"]; exists {
 		s, ok := raw.(string)
-		unknown := regexp.MustCompile(`\{(?:nama|link|tanggal|tempat|jam_acara_[12])\}`).ReplaceAllString(s, "")
+		unknown := templateTokens.ReplaceAllString(s, "")
 		if !ok || strings.TrimSpace(s) == "" || length(s) > 4000 || !strings.Contains(s, "{link}") || match(`\{([^{}]+)\}`, unknown) {
 			fail(400, "whatsapp_template", "Pesan maksimal 4000 karakter, wajib memuat {link}, dan hanya mendukung {nama}, {link}, {tanggal}, {tempat}, {jam_acara_1}, serta {jam_acara_2}.")
 		}
@@ -344,15 +363,19 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 		}
 		if method == "POST" {
 			_, v := body(w, r, 8192, false)
-			only(v, "name", "phone")
+			only(v, "name", "phone", "displayName")
 			name := validName(v["name"])
+			displayName := ""
+			if raw, exists := v["displayName"]; exists {
+				displayName = validDisplayName(raw)
+			}
 			phone, exists := v["phone"]
 			if !exists {
 				phone = ""
 			}
 			id, token := uuid(), guestCode()
 			link := a.invitationLink(token)
-			exec(ctx, a.Pool, "INSERT INTO wedding.guests(id,name,phone,token_hash,invitation_link,tenant_id) VALUES($1,$2,$3,$4,$5,$6)", id, name, validPhone(phone), hash(token), link, tenant)
+			exec(ctx, a.Pool, "INSERT INTO wedding.guests(id,name,display_name,phone,token_hash,invitation_link,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7)", id, name, displayName, validPhone(phone), hash(token), link, tenant)
 			jsonResponse(w, 201, map[string]any{"guest": a.guest(ctx, a.Pool, id, tenant, text(s["public_id"])), "link": link})
 			return
 		}
@@ -365,7 +388,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, 200, a.bulkGuests(w, r, tenant))
 		return
 	}
-	m := regexp.MustCompile(`^/api/admin/guests/([a-f0-9-]{36})(?:/(link|devices))?$`).FindStringSubmatch(path)
+	m := guestRoute.FindStringSubmatch(path)
 	if m != nil {
 		id, action := m[1], m[2]
 		result := a.transaction(ctx, func(q db) any {
@@ -374,12 +397,15 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 			}
 			if action == "" && method == "PATCH" {
 				_, v := body(w, r, 8192, false)
-				only(v, "name", "phone", "active", "unlimited")
+				only(v, "name", "displayName", "phone", "active", "unlimited")
 				if len(v) == 0 {
 					fail(400, "invalid_field", "Isi nama, nomor telepon atau status.")
 				}
 				if value, ok := v["name"]; ok {
 					exec(ctx, q, "UPDATE wedding.guests SET name=$2 WHERE id=$1", id, validName(value))
+				}
+				if value, ok := v["displayName"]; ok {
+					exec(ctx, q, "UPDATE wedding.guests SET display_name=$2 WHERE id=$1", id, validDisplayName(value))
 				}
 				if value, ok := v["phone"]; ok {
 					exec(ctx, q, "UPDATE wedding.guests SET phone=$2 WHERE id=$1", id, validPhone(value))
@@ -415,6 +441,18 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 				revoke(ctx, q, id, true)
 				return map[string]bool{"ok": true}
 			}
+			if action == "wish" && method == "PATCH" {
+				_, v := body(w, r, 1024, false)
+				only(v, "hidden")
+				hidden, ok := v["hidden"].(bool)
+				if !ok {
+					fail(400, "hidden", "Pilih tampilkan atau sembunyikan ucapan.")
+				}
+				if exec(ctx, q, "UPDATE wedding.responses SET hidden=$2 WHERE guest_id=$1", id, hidden).RowsAffected() == 0 {
+					fail(404, "response_not_found", "Tamu ini belum mengirim ucapan.")
+				}
+				return a.guest(ctx, q, id, tenant, text(s["public_id"]))
+			}
 			if action == "link" && method == "POST" {
 				token := guestCode()
 				revoke(ctx, q, id, true)
@@ -441,7 +479,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	m = regexp.MustCompile(`^/api/admin/media/(groom|bride|gallery[1-9]|music|preview)$`).FindStringSubmatch(path)
+	m = mediaRoute.FindStringSubmatch(path)
 	if m != nil && (method == "PUT" || method == "DELETE") {
 		slot := m[1]
 		if method == "DELETE" {
@@ -467,7 +505,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			// shortcut: small media slots live in Postgres; move blobs to object storage for a large gallery.
-			exec(ctx, a.Pool, `INSERT INTO wedding.media(slot,id,mime,data,tenant_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(tenant_id,slot) DO UPDATE SET id=EXCLUDED.id,mime=EXCLUDED.mime,data=EXCLUDED.data`, slot, uuid(), mime, data, tenant)
+			exec(ctx, a.Pool, `INSERT INTO wedding.media(slot,id,mime,data,tenant_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(tenant_id,slot) DO UPDATE SET id=EXCLUDED.id,mime=EXCLUDED.mime,data=EXCLUDED.data,thumb=NULL`, slot, uuid(), mime, data, tenant)
 		}
 		jsonResponse(w, 200, a.content(ctx, a.Pool, tenant, true))
 		return
